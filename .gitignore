@@ -1,0 +1,40 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Dependencies
+**/node_modules/
+**/vendor/
+
+# Build outputs and caches
+**/dist/
+**/.nuxt/
+**/.output/
+**/.vite/
+**/coverage/
+**/.phpunit.cache/
+**/bootstrap/cache/*.php
+
+# Logs and temporary files
+*.log
+!docs/testing/results/evidence/**/*.log
+npm-debug.log*
+pnpm-debug.log*
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+
+# IDE / OS
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.suo
+*.user
+
+# Local database backups — never commit PII dumps
+backups/*.sql
+backups/
+!backups/.gitkeep
