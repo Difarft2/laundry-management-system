@@ -1,6 +1,27 @@
 <script setup lang="ts">
-const WA_NUMBER = '6281217931918'
-const WA_LINK = `https://wa.me/${WA_NUMBER}`
+const DEFAULT_NAMA = 'Pemuda Laundry'
+const DEFAULT_NOMOR = '081217931918'
+
+const { data: pengaturan } = await useFetch<{ nama_app: string; nomor_laundry: string }>(
+  '/api/settings',
+  { default: () => ({ nama_app: '', nomor_laundry: '' }) },
+)
+
+const namaLaundry = computed(() => pengaturan.value?.nama_app?.trim() || DEFAULT_NAMA)
+const nomorLaundry = computed(() => pengaturan.value?.nomor_laundry?.trim() || DEFAULT_NOMOR)
+
+const waNumber = computed(() => {
+  const digits = nomorLaundry.value.replace(/\D+/g, '')
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`
+  if (digits.startsWith('62')) return digits
+  return digits ? `62${digits}` : ''
+})
+const WA_LINK = computed(() => `https://wa.me/${waNumber.value}`)
+
+useHead({
+  title: () => `${namaLaundry.value} | Laundry Bojonegoro`,
+})
+
 const ADDRESS = 'Jl. Pemuda Timur No.8-2, Ngrowo, Kec. Bojonegoro, Kabupaten Bojonegoro, Jawa Timur 62119'
 const MAP_EMBED = 'https://www.google.com/maps?q=Pemuda+laundry+Bojonegoro&output=embed'
 
@@ -165,7 +186,7 @@ const submitDeliveryForm = async () => {
     <header class="site-header">
       <div class="site-header__inner">
         <a href="#home" class="brand">
-          <h1 class="brand__title">Pemuda Laundry</h1>
+          <h1 class="brand__title">{{ namaLaundry }}</h1>
           <p class="brand__tagline">Bersih • Cepat • Wangi</p>
         </a>
 
@@ -214,7 +235,7 @@ const submitDeliveryForm = async () => {
     <section id="home" class="hero">
       <div class="container hero__grid">
         <div class="hero__content">
-          <p class="hero__badge">Pemuda Laundry Bojonegoro</p>
+          <p class="hero__badge">{{ namaLaundry }} Bojonegoro</p>
           <h1 class="hero__title">Bersih, Cepat &amp; Wangi</h1>
           <p class="hero__text">
             Melayani laundry kiloan, express, setrika, bedcover, jas dan boneka dengan pelayanan
@@ -257,7 +278,7 @@ const submitDeliveryForm = async () => {
           <p class="eyebrow">Tentang Kami</p>
           <h2 class="section-title">Laundry untuk Semua Kebutuhan</h2>
           <p>
-            Pemuda Laundry hadir untuk membantu kebutuhan laundry masyarakat Bojonegoro dengan
+            {{ namaLaundry }} hadir untuk membantu kebutuhan laundry masyarakat Bojonegoro dengan
             layanan yang bersih, cepat, dan wangi.
           </p>
           <p>
@@ -340,13 +361,13 @@ const submitDeliveryForm = async () => {
       <div class="container">
         <div class="location__lead">
           <p class="eyebrow">Lokasi Kami</p>
-          <h2 class="section-title">Pemuda Laundry Bojonegoro</h2>
+          <h2 class="section-title">{{ namaLaundry }} Bojonegoro</h2>
           <p>{{ ADDRESS }}</p>
         </div>
         <div class="map-frame">
           <iframe
             :src="MAP_EMBED"
-            title="Peta lokasi Pemuda Laundry Bojonegoro"
+            :title="`Peta lokasi ${namaLaundry} Bojonegoro`"
             loading="lazy"
             allowfullscreen
             referrerpolicy="no-referrer-when-downgrade"
@@ -359,7 +380,7 @@ const submitDeliveryForm = async () => {
       <div class="container">
         <div class="site-footer__grid">
           <div>
-            <h2 class="site-footer__brand">Pemuda Laundry</h2>
+            <h2 class="site-footer__brand">{{ namaLaundry }}</h2>
             <p>
               Laundry bersih, cepat dan wangi untuk kebutuhan mahasiswa, keluarga, kos, kantor dan
               umum di Bojonegoro.
@@ -379,14 +400,14 @@ const submitDeliveryForm = async () => {
             <h3>Kontak</h3>
             <div class="site-footer__contact">
               <p>{{ ADDRESS }}</p>
-              <p>WhatsApp: 081217931918</p>
+              <p>WhatsApp: {{ nomorLaundry }}</p>
               <p>{{ openHours }}</p>
             </div>
           </div>
         </div>
 
         <div class="site-footer__bottom">
-          © {{ new Date().getFullYear() }} Pemuda Laundry Bojonegoro. All rights reserved.
+          © {{ new Date().getFullYear() }} {{ namaLaundry }} Bojonegoro. All rights reserved.
         </div>
       </div>
     </footer>
@@ -396,7 +417,7 @@ const submitDeliveryForm = async () => {
       target="_blank"
       rel="noopener"
       class="wa-float"
-      aria-label="Hubungi Pemuda Laundry via WhatsApp"
+      :aria-label="`Hubungi ${namaLaundry} via WhatsApp`"
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
