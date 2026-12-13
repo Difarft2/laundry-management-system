@@ -1,22 +1,36 @@
 <script setup lang="ts">
-const DEFAULT_NAMA = "Pemuda Laundry";
+const DEFAULT_NAMA = "Laundry Management System";
 const DEFAULT_NOMOR = "081217931918";
 
-const { data: pengaturan } = await useFetch<{
-  nama_app: string
-  nomor_laundry: string
-  alamat: string
-  google_maps_url: string
-  latitude: number | string | null
-  longitude: number | string | null
-}>('/api/settings', { default: () => ({ nama_app: '', nomor_laundry: '', alamat: '', google_maps_url: '', latitude: null, longitude: null }) })
+interface SettingsResponse {
+  nama_app: string;
+  nomor_laundry: string;
+  alamat: string;
+  google_maps_url: string;
+  latitude: number | string | null;
+  longitude: number | string | null;
+}
+
+const { data: pengaturan } = await useFetch<SettingsResponse>("/api/settings", {
+  default: () => ({
+    nama_app: "",
+    nomor_laundry: "",
+    alamat: "",
+    google_maps_url: "",
+    latitude: null,
+    longitude: null,
+  }),
+});
 
 const namaLaundry = computed(
   () => pengaturan.value?.nama_app?.trim() || DEFAULT_NAMA,
 );
+
 const nomorLaundry = computed(
   () => pengaturan.value?.nomor_laundry?.trim() || DEFAULT_NOMOR,
 );
+
+const alamatLaundry = computed(() => pengaturan.value?.alamat?.trim() || "");
 
 const waNumber = computed(() => {
   const digits = nomorLaundry.value.replace(/\D+/g, "");
@@ -25,21 +39,44 @@ const waNumber = computed(() => {
   return digits ? `62${digits}` : "";
 });
 
-const WA_LINK = computed(() => `https://wa.me/${waNumber.value}`);
+const WA_LINK = computed(() =>
+  waNumber.value ? `https://wa.me/${waNumber.value}` : "#",
+);
 
-useHead({
-  title: () => `${namaLaundry.value} | Laundry Bojonegoro`,
+const googleMapsUrl = computed(
+  () => pengaturan.value?.google_maps_url?.trim() || "",
+);
+
+const MAP_EMBED = computed(() => {
+  const rawLatitude = pengaturan.value?.latitude;
+  const rawLongitude = pengaturan.value?.longitude;
+
+  if (rawLatitude == null || rawLongitude == null) return "";
+
+  const latitude = Number(rawLatitude);
+  const longitude = Number(rawLongitude);
+
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return "";
+  }
+
+  return `https://www.google.com/maps?q=${latitude},${longitude}&output=embed`;
 });
 
-const DEFAULT_ADDRESS = 'Jl. Pemuda Timur No.8-2, Ngrowo, Kec. Bojonegoro, Kabupaten Bojonegoro, Jawa Timur 62119'
-const DEFAULT_MAP = 'https://www.google.com/maps?q=Pemuda+laundry+Bojonegoro&output=embed'
-const ADDRESS = computed(() => pengaturan.value?.alamat?.trim() || DEFAULT_ADDRESS)
-const MAP_EMBED = computed(() => {
-  const { latitude, longitude } = pengaturan.value ?? {}
-  return latitude != null && longitude != null
-    ? `https://www.google.com/maps?q=${latitude},${longitude}&output=embed`
-    : DEFAULT_MAP
-})
+const hasLocationInfo = computed(() =>
+  Boolean(alamatLaundry.value || googleMapsUrl.value || MAP_EMBED.value),
+);
+
+useHead({
+  title: () => `${namaLaundry.value}`,
+});
 
 const navItems = [
   { label: "Home", href: "#home" },
@@ -165,8 +202,9 @@ const faqItems = [
     answer: "Ya, tersedia layanan express dengan pengerjaan 1 hari dan 4 jam.",
   },
   {
-    question: "Apakah bisa antar jemput?",
-    answer: "Bisa, untuk area tertentu di Bojonegoro.",
+    question: "Apakah tersedia layanan antar jemput?",
+    answer:
+      "Ya, kami menyediakan layanan antar jemput untuk area jangkauan sekitar outlet. Silakan pesan melalui tombol Pesan Kurir Antar atau hubungi WhatsApp kami.",
   },
   {
     question: "Apakah menerima laundry bedcover?",
@@ -175,11 +213,12 @@ const faqItems = [
   {
     question: "Buka setiap hari?",
     answer:
-      "Ya kami buka setiap hari dan libur pada tanggal merah selain Minggu.",
+      "Ya, kami buka setiap hari dan libur pada tanggal merah selain Minggu.",
   },
   {
-    question: "Area layanan dimana saja?",
-    answer: "Kami melayani area Bojonegoro.",
+    question: "Bagaimana cara memesan layanan?",
+    answer:
+      "Anda dapat datang langsung ke lokasi kami, menghubungi via WhatsApp, atau mengajukan penjemputan kurir langsung dari halaman ini.",
   },
 ];
 
@@ -300,7 +339,7 @@ const submitDeliveryForm = async () => {
     <section id="home" class="hero">
       <div class="container hero__grid">
         <div class="hero__content">
-          <p class="hero__badge">{{ namaLaundry }} Bojonegoro</p>
+          <p class="hero__badge">{{ namaLaundry }}</p>
           <h1 class="hero__title">Bersih, Cepat &amp; Wangi</h1>
           <p class="hero__text">
             Melayani laundry kiloan, express, setrika, bedcover, jas dan boneka
@@ -353,8 +392,8 @@ const submitDeliveryForm = async () => {
           <p class="eyebrow">Tentang Kami</p>
           <h2 class="section-title">Laundry untuk Semua Kebutuhan</h2>
           <p>
-            {{ namaLaundry }} hadir untuk membantu kebutuhan laundry masyarakat
-            Bojonegoro dengan layanan yang bersih, cepat, dan wangi.
+            {{ namaLaundry }} hadir untuk membantu kebutuhan laundry harian
+            Anda dengan layanan yang bersih, cepat, dan wangi.
           </p>
           <p>
             Kami melayani mahasiswa, anak kos, keluarga, kantor, hingga
@@ -444,23 +483,24 @@ const submitDeliveryForm = async () => {
       </div>
     </section>
 
-    <section class="section bg-alt">
+    <section v-if="hasLocationInfo" class="section bg-alt">
       <div class="container">
         <div class="location__lead">
           <p class="eyebrow">Lokasi Kami</p>
-          <h2 class="section-title">{{ namaLaundry }} Bojonegoro</h2>
-          <p>{{ ADDRESS }}</p>
+          <h2 class="section-title">{{ namaLaundry }}</h2>
+          <p v-if="alamatLaundry">{{ alamatLaundry }}</p>
           <a
-            v-if="pengaturan?.google_maps_url"
-            :href="pengaturan.google_maps_url"
+            v-if="googleMapsUrl"
+            :href="googleMapsUrl"
             target="_blank"
             rel="noopener noreferrer"
-          >Buka di Google Maps</a>
+            >Buka di Google Maps</a
+          >
         </div>
-        <div class="map-frame">
+        <div v-if="MAP_EMBED" class="map-frame">
           <iframe
             :src="MAP_EMBED"
-            :title="`Peta lokasi ${namaLaundry} Bojonegoro`"
+            :title="`Peta lokasi ${namaLaundry}`"
             loading="lazy"
             allowfullscreen
             referrerpolicy="no-referrer-when-downgrade"
@@ -476,7 +516,7 @@ const submitDeliveryForm = async () => {
             <h2 class="site-footer__brand">{{ namaLaundry }}</h2>
             <p>
               Laundry bersih, cepat dan wangi untuk kebutuhan mahasiswa,
-              keluarga, kos, kantor dan umum di Bojonegoro.
+              keluarga, kos, kantor dan umum.
             </p>
           </div>
 
@@ -492,7 +532,7 @@ const submitDeliveryForm = async () => {
           <div>
             <h3>Kontak</h3>
             <div class="site-footer__contact">
-              <p>{{ ADDRESS }}</p>
+              <p v-if="alamatLaundry">{{ alamatLaundry }}</p>
               <p>WhatsApp: {{ nomorLaundry }}</p>
               <p>{{ openHours }}</p>
             </div>
@@ -500,8 +540,8 @@ const submitDeliveryForm = async () => {
         </div>
 
         <div class="site-footer__bottom">
-          © {{ new Date().getFullYear() }} {{ namaLaundry }} Bojonegoro. All
-          rights reserved.
+          © {{ new Date().getFullYear() }} {{ namaLaundry }}. All rights
+          reserved.
         </div>
       </div>
     </footer>

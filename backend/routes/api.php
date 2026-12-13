@@ -36,8 +36,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/landing/track/{kode_pesanan}', [LandingTrackController::class, 'show'])
         ->middleware(['landing.key', 'throttle:30,1']);
 
-    // Branding aplikasi bersifat publik agar bisa dipakai halaman masuk.
-    Route::get('/settings', [SettingController::class, 'show']);
+    Route::middleware('landing.key')->group(function () {
+        Route::get('/landing/settings', [SettingController::class, 'show']);
+    });
 
     // Authenticated routes
     Route::middleware('auth:sanctum')->group(function () {
@@ -100,7 +101,7 @@ Route::prefix('v1')->group(function () {
 
             // Multi-role management: add roles (additive, never replaces).
             Route::post('/users/{user}/roles', [UserController::class, 'addRoles']);
-    Route::put('/users/{user}/roles', [UserController::class, 'updateRoles']);
+            Route::put('/users/{user}/roles', [UserController::class, 'updateRoles']);
             // Multi-role management: remove a single role (never removes others).
             Route::delete('/users/{user}/roles/{role}', [UserController::class, 'removeRole']);
         });
