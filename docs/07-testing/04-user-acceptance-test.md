@@ -1,4 +1,4 @@
-# User Acceptance Test (UAT) — Pemuda Laundry
+# User Acceptance Test (UAT) — Laundry Management Systemment System
 
 ## 1. Tujuan UAT
 

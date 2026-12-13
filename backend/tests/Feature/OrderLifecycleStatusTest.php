@@ -277,17 +277,35 @@ final class OrderLifecycleStatusTest extends CoreApiTestCase
     {
         $order = $this->createOrder();
 
-        foreach (['owner', 'admin', 'kurir'] as $role) {
+        // P0 final: Owner punya orders.update-status (boleh ubah status), tetapi
+        // tidak punya delivery.assign (tidak boleh buat delivery) maupun orders.create.
+        // Admin & Kurir tidak punya orders.update-status maupun delivery.assign.
+        $this->actingAs($this->userWithRole('owner'), 'sanctum')
+            ->patchJson('/api/v1/orders/'.$order->id_pesanan.'/status', [
+                'status_pesanan' => 'diproses',
+            ])
+            ->assertOk();
+
+        // Owner tidak boleh melanjutkan ke 'siap_diambil'? -> wajib: orders.update-status
+        // adalah permission penuh, jadi Owner BOLEH maju. Uji penolakan hanya untuk
+        // role yang benar-benar tidak punya permission tersebut.
+        foreach (['admin', 'kurir'] as $role) {
             $this->actingAs($this->userWithRole($role), 'sanctum')
                 ->patchJson('/api/v1/orders/'.$order->id_pesanan.'/status', [
-                    'status_pesanan' => 'diproses',
+                    'status_pesanan' => 'siap_diambil',
                 ])
                 ->assertForbidden();
         }
 
-        $this->patchOrderStatus($order, ['status_pesanan' => 'diproses'])->assertSuccessful();
-        $this->patchOrderStatus($order, ['status_pesanan' => 'siap_diambil'])->assertSuccessful();
+        // Owner maju ke 'siap_diambil' karena memegang orders.update-status.
+        $this->actingAs($this->userWithRole('owner'), 'sanctum')
+            ->patchJson('/api/v1/orders/'.$order->id_pesanan.'/status', [
+                'status_pesanan' => 'siap_diambil',
+            ])
+            ->assertOk();
 
+        // Delivery assignment tetap hanya untuk Karyawan (delivery.assign);
+        // Owner, Admin, dan Kurir tidak punya permission tersebut.
         foreach (['owner', 'admin', 'kurir'] as $role) {
             $this->actingAs($this->userWithRole($role), 'sanctum')
                 ->postJson('/api/v1/orders/'.$order->id_pesanan.'/delivery', [

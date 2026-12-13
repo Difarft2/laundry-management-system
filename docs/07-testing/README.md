@@ -1,4 +1,4 @@
-# Dokumentasi Pengujian — Pemuda Laundry
+# Dokumentasi Pengujian — Laundry Management System
 
 ## Isi dokumen
 

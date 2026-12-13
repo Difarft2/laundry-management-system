@@ -1,6 +1,6 @@
-# Pemuda Laundry Documentation
+# Laundry Management System Documentation
 
-Selamat datang di dokumentasi proyek Pemuda Laundry.
+Selamat datang di dokumentasi proyek Laundry Management System.
 
 ## Struktur Dokumentasi
 

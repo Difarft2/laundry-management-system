@@ -1,4 +1,4 @@
-# Database Schema --- Pemuda Laundry
+# Database Schema --- Laundry Management Systemment Systemment System
 
   Informasi                         Keterangan
   --------------------------------- ----------------------------------

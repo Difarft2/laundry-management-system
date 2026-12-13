@@ -1,8 +1,8 @@
-# Test Plan — Pemuda Laundry
+# Test Plan — Laundry Management Systemment System
 
 ## 1. Tujuan
 
-Memastikan fitur Pemuda Laundry berjalan sesuai kebutuhan operasional, aturan bisnis, keamanan akses, dan integritas transaksi. Pengujian mencakup backend, kontrak API, frontend, regresi, serta penerimaan pengguna.
+Memastikan fitur Laundry Management System berjalan sesuai kebutuhan operasional, aturan bisnis, keamanan akses, dan integritas transaksi. Pengujian mencakup backend, kontrak API, frontend, regresi, serta penerimaan pengguna.
 
 ## 2. Ruang lingkup
 

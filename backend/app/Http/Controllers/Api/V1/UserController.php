@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\User\AddRolesToUserRequest;
+use App\Http\Requests\Api\V1\User\RemoveRoleFromUserRequest;
 use App\Http\Requests\Api\V1\User\ResetUserPasswordRequest;
 use App\Http\Requests\Api\V1\User\StoreUserRequest;
 use App\Http\Requests\Api\V1\User\UpdateUserRequest;
@@ -12,6 +14,9 @@ use App\Models\User;
 use App\Services\Administration\AuditTrailService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+use App\Http\Requests\Api\V1\User\UpdateUserRolesRequest;
 
 class UserController extends Controller
 {
@@ -57,8 +62,7 @@ class UserController extends Controller
 
         unset($data['roles']);
 
-        $this->ensureCanAssignOwner($request, $roles);
-        $this->ensureCanAssignAdmin($request, $roles);
+        $this->ensureCreateTargetRoles($request, $roles);
 
         $user = DB::transaction(function () use ($data, $roles, $request) {
             if ($request->user()->hasRole('owner')) {
@@ -67,6 +71,8 @@ class UserController extends Controller
 
             $user = User::create($data);
 
+            // New account: assigning the exact full role set at creation is
+            // safe (there are no prior roles to preserve).
             $user->syncRoles($roles);
 
             return $user;
@@ -101,35 +107,31 @@ class UserController extends Controller
      */
     public function update(UpdateUserRequest $request, User $user)
     {
-        // Admin and non-owner actors must not modify Owner/Admin accounts
-        // (email, status-adjacent data, role assignment, etc.) at all.
-        $targetIsOwner = $user->hasRole('owner');
-        $targetIsAdmin = $user->hasRole('admin');
-        $actorIsAdmin = $request->user()->hasRole('admin');
-        $actorIsOwner = $request->user()->hasRole('owner');
-
-        if (($targetIsOwner || $targetIsAdmin) && $actorIsAdmin && ! $actorIsOwner) {
-            abort(403, 'Admin tidak dapat mengubah akun Owner atau Admin.');
-        }
+        // Admin cannot modify Admin accounts; Owner cannot manage Admin/Owner.
+        $this->ensureTargetRoleAllowed($request, $user);
 
         $data = $request->validated();
+
+        // Nobody may change their own role or permission via update().
+        if ($request->user()->id === $user->id && isset($data['roles'])) {
+            abort(403, 'Anda tidak dapat mengubah role atau permission akun sendiri.');
+        }
 
         $roles = $data['roles'] ?? null;
 
         unset($data['roles']);
 
         if ($roles !== null) {
-            $this->ensureCanAssignOwner($request, $roles);
-            $this->ensureCanAssignAdmin($request, $roles);
-            $this->ensureNotLastOwner($user, $roles);
+            // Role management for multi-role accounts is exclusive to the
+            // dedicated endpoints (addRoles/removeRole) so that role changes
+            // are additive and never replace the full set implicitly. Using
+            // syncRoles() here would silently drop roles the actor may not
+            // manage. Redirect to those endpoints instead.
+            abort(422, 'Untuk mengelola role gunakan endpoint /users/{user}/roles (tambah) atau /users/{user}/roles/{role} (cabut).');
         }
 
-        DB::transaction(function () use ($user, $data, $roles) {
+        DB::transaction(function () use ($user, $data) {
             $user->update($data);
-
-            if ($roles !== null) {
-                $user->syncRoles($roles);
-            }
         });
 
         $this->auditTrail->record(
@@ -138,11 +140,255 @@ class UserController extends Controller
             $user->id,
             'update',
             null,
-            ['data' => $data, 'roles' => $roles]
+            ['data' => $data]
         );
 
         return UserResource::make($user->fresh()->load('roles'));
     }
+
+    /**
+     * Menambahkan role ke sebuah akun (multi-role). Role yang sudah dimiliki
+     * target tidak dihapus; operasi ini akumulatif dan hanya menambah.
+     *
+     * Admin: boleh menambah Owner/Karyawan/Kurir pada akun yang boleh diatur.
+     * Owner: boleh menambah Karyawan/Kurir pada akun yang boleh diatur.
+     * Tidak boleh menambahkan role Admin oleh siapa pun.
+     */
+    public function addRoles(AddRolesToUserRequest $request, User $user)
+    {
+        $roles = $request->validated('roles');
+
+        // Nobody may add role Admin via this endpoint (Admin is bootstrap-only).
+        abort_if(
+            in_array('admin', $roles, true),
+            403,
+            'Role Admin hanya dapat dibuat melalui rbac:bootstrap-admin.'
+        );
+
+        $this->ensureTargetRoleAllowed($request, $user);
+
+        // Validasi hierarki aktor: role yang boleh dikelola actor.
+        $this->ensureRoleChangesAllowed($request, $roles);
+
+        // Self-role modification: you may not alter your own roles via add/remove.
+        abort_if(
+            $request->user()->id === $user->id,
+            403,
+            'Anda tidak dapat mengubah role akun sendiri.'
+        );
+
+        DB::transaction(function () use ($user, $roles) {
+            foreach ($roles as $roleName) {
+                $user->assignRole($roleName);
+            }
+
+            // Cegah akun kehilangan seluruh role (penambahan tidak boleh, tapi
+            // jaga invariant agar jelas di tengah operasi kolektif).
+            abort_if($user->fresh()->getRoleNames()->count() === 0, 422, 'Akun tidak boleh kehilangan seluruh role.');
+        });
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->auditTrail->record(
+            $request->user(),
+            'user',
+            $user->id,
+            'add_roles',
+            null,
+            ['roles' => $roles]
+        );
+
+        return UserResource::make($user->fresh()->load('roles'));
+    }
+
+    /**
+     * Mencabut satu role dari sebuah akun (multi-role). Role lain tidak dihapus.
+     */
+    public function removeRole(RemoveRoleFromUserRequest $request, User $user)
+    {
+        // Role dapat dikirim di URL (DELETE /users/{user}/roles/{role}) atau body.
+        $roleName = $request->route('role') ?? $request->validated('role');
+
+        // Role Admin tidak boleh dicabut melalui endpoint ini.
+        abort_if(
+            $roleName === 'admin',
+            403,
+            'Role Admin tidak dapat dicabut melalui API.'
+        );
+
+        $this->ensureTargetRoleAllowed($request, $user);
+
+        // Self-role modification: you may not alter your own roles via add/remove.
+        abort_if(
+            $request->user()->id === $user->id,
+            403,
+            'Anda tidak dapat mengubah role akun sendiri.'
+        );
+
+        $user->refresh();
+
+        // Cegah akun kehilangan seluruh role.
+        abort_if(
+            !$user->hasRole($roleName),
+            409,
+            'Role yang diminta tidak dimiliki target.'
+        );
+
+        $remainingBeforeRemoval = $user->getRoleNames()->diff([$roleName])->count();
+        abort_if(
+            $remainingBeforeRemoval === 0,
+            422,
+            'Akun tidak boleh kehilangan seluruh role.'
+        );
+
+        // Cegah pencabutan Admin satu-satunya.
+        abort_if(
+            $roleName === 'owner' && $this->activeOwnerCount() <= 1,
+            422,
+            'Owner aktif terakhir tidak dapat dicabut.'
+        );
+
+        DB::transaction(function () use ($user, $roleName) {
+            // Target a single role pivot row; never sync the whole set so other
+            // roles are guaranteed to survive even if the actor lacks manage
+            // rights over them (they are not part of this operation).
+            $role = Role::query()->where('name', $roleName)->first();
+            abort_if($role === null, 422, 'Role yang diminta tidak valid.');
+            $user->roles()->detach($role->getKey());
+        });
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->auditTrail->record(
+            $request->user(),
+            'user',
+            $user->id,
+            'remove_role',
+            null,
+            ['role' => $roleName]
+        );
+
+        return UserResource::make($user->fresh()->load('roles'));
+    }
+    /**
+     * Sinkronisasi role secara atomik untuk sebuah akun.
+     *
+     * Menetapkan daftar role final yang dimiliki akun target.
+     * Role yang tidak ada dalam daftar akan dicabut.
+     * Role baru akan ditambahkan.
+     *
+     * Semua perubahan diterapkan dalam satu database transaction.
+     */
+    public function updateRoles(UpdateUserRolesRequest $request, User $user)
+    {
+        $roles = $request->validated('roles');
+        $actor = $request->user();
+
+        // Role Admin hanya dapat dibuat melalui bootstrap terminal.
+        abort_if(
+            in_array('admin', $roles, true),
+            403,
+            'Role Admin hanya dapat dibuat melalui rbac:bootstrap-admin.'
+        );
+
+        // Pastikan aktor memiliki kewenangan terhadap target.
+        $this->ensureTargetRoleAllowed($request, $user);
+
+        // Pengguna tidak boleh mengubah role akunnya sendiri.
+        abort_if(
+            $actor->id === $user->id,
+            403,
+            'Anda tidak dapat mengubah role akun sendiri.'
+        );
+
+        // Ambil kondisi role terkini dari database.
+        $user->load('roles');
+
+        $currentRoles = $user->getRoleNames()->values()->all();
+
+        // Hitung perubahan role.
+        $rolesToAdd = array_values(array_diff($roles, $currentRoles));
+        $rolesToRemove = array_values(array_diff($currentRoles, $roles));
+
+        // Validasi kewenangan hanya untuk role yang benar-benar berubah.
+        $rolesToChange = array_values(array_unique(array_merge(
+            $rolesToAdd,
+            $rolesToRemove
+        )));
+
+        if ($rolesToChange !== []) {
+            $this->ensureRoleChangesAllowed($request, $rolesToChange);
+        }
+
+        // Akun harus selalu memiliki minimal satu role.
+        $minRoles = 1;
+
+        abort_if(
+            count($roles) < $minRoles,
+            422,
+            'Akun harus memiliki minimal satu role.'
+        );
+
+        // Lindungi Owner aktif terakhir.
+        if (
+            in_array('owner', $rolesToRemove, true)
+            && $user->status === 'active'
+            && $user->hasRole('owner')
+            && $this->activeOwnerCount() <= 1
+        ) {
+            abort(422, 'Owner aktif terakhir tidak dapat dicabut role-nya.');
+        }
+
+        // Terapkan seluruh perubahan secara atomik.
+        DB::transaction(function () use ($user, $rolesToAdd, $rolesToRemove, $minRoles) {
+            // Tambahkan role baru.
+            foreach ($rolesToAdd as $roleName) {
+                $user->assignRole($roleName);
+            }
+
+            // Cabut hanya role yang tidak lagi dipilih.
+            foreach ($rolesToRemove as $roleName) {
+                $role = Role::query()
+                    ->where('name', $roleName)
+                    ->where('guard_name', 'web')
+                    ->firstOrFail();
+
+                $user->roles()->detach($role->getKey());
+            }
+
+            // Verifikasi kondisi akhir sebelum transaksi diselesaikan.
+            $finalRoleCount = $user->fresh()->getRoleNames()->count();
+
+            abort_if(
+                $finalRoleCount < $minRoles,
+                422,
+                'Akun tidak boleh kehilangan seluruh role.'
+            );
+        });
+
+        // Bersihkan permission cache setelah transaksi berhasil.
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        // Catat perubahan role.
+        $this->auditTrail->record(
+            $actor,
+            'user',
+            $user->id,
+            'update_roles',
+            null,
+            [
+                'before' => $currentRoles,
+                'after' => $roles,
+                'added' => $rolesToAdd,
+                'removed' => $rolesToRemove,
+            ]
+        );
+
+        return UserResource::make(
+            $user->fresh()->load('roles')
+        );
+    }
+
 
     /**
      * Menghapus pengguna.
@@ -155,15 +401,9 @@ class UserController extends Controller
             'Anda tidak dapat menghapus akun sendiri.'
         );
 
-        // Admin and non-owner actors must not delete Owner/Admin accounts.
-        $targetIsOwner = $user->hasRole('owner');
-        $targetIsAdmin = $user->hasRole('admin');
-        $actorIsAdmin = $request->user()->hasRole('admin');
-        $actorIsOwner = $request->user()->hasRole('owner');
-
-        if (($targetIsOwner || $targetIsAdmin) && $actorIsAdmin && ! $actorIsOwner) {
-            abort(403, 'Admin tidak dapat menghapus akun Owner atau Admin.');
-        }
+        // Admin dapat menghapus Owner/Karyawan/Kurir; Owner dapat menghapus
+        // Karyawan/Kurir. Tidak boleh menghapus Admin lain atau Owner (untuk Owner).
+        $this->ensureTargetRoleAllowed($request, $user);
 
         $this->ensureNotLastOwner($user);
 
@@ -198,20 +438,27 @@ class UserController extends Controller
         ResetUserPasswordRequest $request,
         User $user
     ) {
-        // Larangan: Admin/owner lain mereset password owner/admin target
-        $guardUser = $request->user();
+        // Admin dapat reset password akun Owner/Karyawan/Kurir (bukan Admin lain).
+        // Owner hanya dapat reset password akun Karyawan/Kurir.
         $targetIsOwner = $user->hasRole('owner');
         $targetIsAdmin = $user->hasRole('admin');
-        $actorIsAdmin = $guardUser->hasRole('admin');
-        $actorIsOwner = $guardUser->hasRole('owner');
+        $actorIsAdmin = $request->user()->hasRole('admin');
+        $actorIsOwner = $request->user()->hasRole('owner');
 
-        if (($targetIsOwner || $targetIsAdmin) && $actorIsAdmin && ! $actorIsOwner) {
-            abort_unless(false, 403, 'Admin tidak dapat mereset password akun Owner atau Admin.');
+        // Owner tidak boleh reset password Admin/Owner.
+        if ($actorIsOwner && ($targetIsOwner || $targetIsAdmin)) {
+            abort(403, 'Owner tidak dapat mereset password akun Admin atau Owner.');
         }
 
-        // Owner hanya mereset password owner lain miliknya sendiri.
-        if ($targetIsOwner && !$actorIsOwner) {
-            abort_unless(false, 422, 'Anda tidak dapat mereset password akun Owner.');
+        // Admin tidak boleh reset password Admin lain (hanya Owner, Admin, Karyawan, Kurir).
+        // Admin boleh mereset password Owner, Karyawan, Kurir.
+        if ($actorIsAdmin && $targetIsAdmin && $user->id !== $request->user()->id) {
+            abort(403, 'Admin tidak dapat mereset password Admin lain.');
+        }
+
+        // Karyawan/Kurir tidak boleh reset password orang lain.
+        if (!$actorIsAdmin && !$actorIsOwner && $user->id !== $request->user()->id) {
+            abort(403, 'Anda tidak dapat mereset password pengguna lain.');
         }
 
         $user->update([
@@ -242,15 +489,8 @@ class UserController extends Controller
         UpdateUserStatusRequest $request,
         User $user
     ) {
-        // Admin and non-owner actors must not modify Owner/Admin account status.
-        $targetIsOwner = $user->hasRole('owner');
-        $targetIsAdmin = $user->hasRole('admin');
-        $actorIsAdmin = $request->user()->hasRole('admin');
-        $actorIsOwner = $request->user()->hasRole('owner');
-
-        if (($targetIsOwner || $targetIsAdmin) && $actorIsAdmin && ! $actorIsOwner) {
-            abort(403, 'Admin tidak dapat mengubah status akun Owner atau Admin.');
-        }
+        // Admin cannot change status of Admin accounts; Owner cannot manage Admin/Owner.
+        $this->ensureTargetRoleAllowed($request, $user);
 
         $status = $request->validated('status');
 
@@ -373,32 +613,125 @@ class UserController extends Controller
     }
 
     /**
-     * Hanya owner yang boleh memberikan role owner.
+     * Validasi role yang boleh ditambah/dicabut oleh aktor.
+     *
+     * - Role Admin TIDAK PERNAH dapat dikelola melalui API (bootstrap-only).
+     * - Admin: boleh mengelola Owner, Karyawan, Kurir.
+     * - Owner: hanya boleh mengelola Karyawan, Kurir.
+     * - Karyawan/Kurir: ditolak.
+     *
+     * @param  list<string>  $roleNames
      */
-    private function ensureCanAssignOwner(Request $request, array $roles): void
+    private function ensureRoleChangesAllowed(Request $request, array $roleNames): void
     {
-        if (in_array('owner', $roles, true)) {
-            abort_unless(
-                $request->user()->hasRole('owner'),
+        $roleNames = array_values(array_unique($roleNames));
+
+        // Role Admin tidak pernah dapat diberikan/dicabut lewat API.
+        abort_if(
+            in_array('admin', $roleNames, true),
+            403,
+            'Role Admin hanya dapat dibuat melalui rbac:bootstrap-admin.'
+        );
+
+        $actor = $request->user();
+
+        if ($actor->hasRole('admin')) {
+            abort_if(
+                array_diff($roleNames, ['owner', 'karyawan', 'kurir']) !== [],
                 403,
-                'Hanya owner yang dapat memberikan role owner.'
+                'Admin hanya dapat mengelola role Owner, Karyawan, dan Kurir.'
             );
+
+            return;
         }
+
+        if ($actor->hasRole('owner')) {
+            abort_if(
+                array_diff($roleNames, ['karyawan', 'kurir']) !== [],
+                403,
+                'Owner hanya dapat mengelola role Karyawan dan Kurir.'
+            );
+
+            return;
+        }
+
+        abort(403, 'Anda tidak memiliki izin untuk mengelola role pengguna.');
     }
 
     /**
-     * Admin tidak boleh memberikan role owner atau admin kepada pengguna lain.
-     * Hanya owner yang berwenang menetapkan role owner/admin.
+     * Pastikan target role dalam batas kewenangan actor.
+     * - Admin: boleh mengelola Owner, Karyawan, Kurir. TIDAK boleh mengelola
+     *   akun Admin lain (self-dikelola via edit own profile / reset password sendiri).
+     * - Owner: hanya boleh mengelola akun yang TIDAK memiliki role Owner/Admin
+     *   (yaitu Karyawan/Kurir, termasuk kombinasi Karyawan+Kurir).
+     * - Karyawan/Kurir: tidak dapat mengelola akun lain.
      */
-    private function ensureCanAssignAdmin(Request $request, array $roles): void
+    private function ensureTargetRoleAllowed(Request $request, User $target): void
     {
-        if (in_array('admin', $roles, true)) {
-            abort_unless(
-                $request->user()->hasRole('owner'),
+        $actor = $request->user();
+
+        // Admin boleh mengelola Owner/Karyawan/Kurir, tapi bukan Admin lain.
+        if ($actor->hasRole('admin')) {
+            abort_if(
+                $target->hasRole('admin') && $target->id !== $actor->id,
                 403,
-                'Hanya owner yang dapat memberikan role admin.'
+                'Admin tidak dapat mengelola akun Admin lain.'
             );
+
+            return;
         }
+
+        if ($actor->hasRole('owner')) {
+            // Owner tidak boleh mengelola akun Owner/Admin mana pun, termasuk
+            // akun multi-role yang memiliki salah satu role tersebut.
+            abort_if(
+                $target->hasRole('owner') || $target->hasRole('admin'),
+                403,
+                'Owner tidak dapat mengelola akun Admin atau Owner.'
+            );
+
+            abort_unless(
+                $target->getRoleNames()->isNotEmpty(),
+                403,
+                'Owner hanya dapat mengelola akun Karyawan atau Kurir.'
+            );
+
+            return;
+        }
+
+        abort_if(
+            $actor->id !== $target->id,
+            403,
+            'Anda tidak memiliki izin untuk mengelola akun ini.'
+        );
+    }
+
+    /**
+     * Validasi target role saat membuat pengguna baru:
+     * - Role Admin tidak pernah dapat dibuat lewat API (bootstrap-only).
+     * - Admin: boleh membuat Owner/Karyawan/Kurir.
+     * - Owner: hanya boleh membuat Karyawan/Kurir.
+     */
+    private function ensureCreateTargetRoles(Request $request, array $roles): void
+    {
+        // Role Admin tidak pernah dapat dibuat lewat API.
+        abort_if(
+            in_array('admin', $roles, true),
+            403,
+            'Role Admin hanya dapat dibuat melalui rbac:bootstrap-admin.'
+        );
+
+        $this->ensureRoleChangesAllowed($request, $roles);
+    }
+
+    /**
+     * Jumlah Owner aktif (mengabaikan baris soft-deleted).
+     */
+    private function activeOwnerCount(): int
+    {
+        return User::role('owner')
+            ->where('status', 'active')
+            ->count();
     }
 
     /**

@@ -77,8 +77,8 @@ Route::prefix('v1')->group(function () {
             Route::put('/password', [AuthController::class, 'updatePassword']);
         });
 
-        // Pengaturan global: hanya admin yang dapat mengubah.
-        Route::middleware('permission:settings.manage')->group(function () {
+        // Pengaturan sistem: hanya Admin yang dapat mengubah konfigurasi teknis.
+        Route::middleware('permission:system.manage')->group(function () {
             Route::put('/settings', [SettingController::class, 'update']);
             Route::post('/settings/logo', [SettingController::class, 'uploadLogo']);
         });
@@ -97,6 +97,12 @@ Route::prefix('v1')->group(function () {
             Route::put('/users/{user}', [UserController::class, 'update']);
             Route::patch('/users/{user}/status', [UserController::class, 'updateStatus']);
             Route::put('/users/{user}/reset-password', [UserController::class, 'resetPassword']);
+
+            // Multi-role management: add roles (additive, never replaces).
+            Route::post('/users/{user}/roles', [UserController::class, 'addRoles']);
+    Route::put('/users/{user}/roles', [UserController::class, 'updateRoles']);
+            // Multi-role management: remove a single role (never removes others).
+            Route::delete('/users/{user}/roles/{role}', [UserController::class, 'removeRole']);
         });
 
         Route::middleware('permission:users.delete')->group(function () {
@@ -260,16 +266,22 @@ Route::prefix('v1')->group(function () {
             Route::patch('/{deliveryTask}/status', [DeliveryTaskController::class, 'updateStatus'])
                 ->middleware('permission:delivery.update');
         });
-        // Role & Permission Management (Admin only)
+        // Role & Permission Management — role-level is Admin-only (roles.manage).
         Route::middleware('permission:roles.manage')->group(function () {
             Route::get('/role-permission/{role?}', [RolePermissionController::class, 'index']);
             Route::put('/role-permission/{role?}', [RolePermissionController::class, 'update']);
         });
 
-        Route::middleware('permission:roles.manage')->group(function () {
-            Route::get('/user-permission/{user}', [RolePermissionController::class, 'showUserOverrides']);
+        // User-level permission write: Admin via roles.manage; Owner via users.update.
+        // Controller-level enforce hanya target Karyawan/Kurir.
+        Route::middleware('permission:users.update')->group(function () {
             Route::put('/user-permission/{user}', [RolePermissionController::class, 'updateUser']);
             Route::put('/user-permission/batch/{user}', [RolePermissionController::class, 'updateUserBatch']);
+        });
+
+        // User-level permission read: Admin (roles.manage) atau Owner (users.view).
+        Route::middleware('permission:users.view')->group(function () {
+            Route::get('/user-permission/{user}', [RolePermissionController::class, 'showUserOverrides']);
         });
     });
 });

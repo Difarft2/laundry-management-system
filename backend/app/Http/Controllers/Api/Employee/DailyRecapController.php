@@ -35,9 +35,9 @@ final class DailyRecapController extends Controller
         DailyRecapService $service
     ): StreamedResponse {
         abort_unless(
-            $request->user()?->hasRole('owner'),
+            $request->user()?->hasPermissionTo('finance.view'),
             403,
-            'Hanya Owner yang dapat mengekspor rekap keuangan.'
+            'Hanya Admin dan Owner yang dapat mengekspor rekap keuangan.'
         );
 
         $date = $this->resolveDate($request->query('date'));

@@ -105,7 +105,8 @@ export interface UpdateUserPayload {
   name: string
   email: string
   no_hp?: string | null
-  roles?: string[]
+  // Role tidak lagi dikirim lewat update; gunakan endpoint
+  // POST /users/{id}/roles dan DELETE /users/{id}/roles/{role}.
 }
 
 export interface ResetUserPasswordPayload {

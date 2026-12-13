@@ -1,4 +1,4 @@
-# Project Overview — Pemuda Laundry
+# Project Overview — Laundry Management System
 
 ## 1. Latar Belakang dan Permasalahan
 
@@ -282,7 +282,7 @@ Pengembangan fitur tambahan harus mempertimbangkan kebutuhan operasional dan kom
 ---
 
 **Dokumen:** Project Overview
-**Produk:** Pemuda Laundry
+**Produk:** Laundry Management System
 **Jenis Dokumen:** Gambaran Umum Proyek
 **Format:** Markdown (`.md`)
 **Status Dokumen:** Draf revisi untuk ditinjau

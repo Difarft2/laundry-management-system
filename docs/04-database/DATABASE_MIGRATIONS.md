@@ -1,8 +1,8 @@
-# Database Migrations — Pemuda Laundry
+# Database Migrations — Laundry Management Systemment System
 
 | Informasi     | Keterangan          |
 | ------------- | ------------------- |
-| Nama Proyek   | Pemuda Laundry      |
+| Nama Proyek   | Laundry Management System      |
 | Dokumen       | Database Migrations |
 | Versi Dokumen | 1.0                 |
 | Tanggal       | 10 Desember 2026    |
@@ -15,7 +15,7 @@
 
 ### 1.1 Tujuan
 
-Dokumen ini menjelaskan mekanisme pengelolaan perubahan struktur database Pemuda Laundry menggunakan Laravel Database Migrations.
+Dokumen ini menjelaskan mekanisme pengelolaan perubahan struktur database Laundry Management System menggunakan Laravel Database Migrations.
 
 Dokumen menjadi acuan bagi developer atau administrator ketika melakukan instalasi database baru, menerapkan perubahan struktur, dan memeriksa riwayat migration.
 

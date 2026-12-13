@@ -727,7 +727,7 @@ const formatDate = (value, options = {}) => {
 
           <div class="footer-copy">
             © {{ new Date().getFullYear() }}
-            Pemuda Laundry. All rights reserved.
+            Laundry Management Systemment Systemment System. All rights reserved.
           </div>
         </footer>
 

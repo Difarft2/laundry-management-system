@@ -71,7 +71,11 @@ const canCreate = computed(() => auth.hasPermission('users.create'))
 const canUpdate = computed(() => auth.hasPermission('users.update'))
 const canDelete = computed(() => auth.hasPermission('users.delete'))
 const canApprove = computed(() => auth.hasPermission('users.approve'))
-const canAssignOwner = computed(() => auth.hasRole('owner'))
+
+// Peran aktor yang sebenarnya dari auth store, dipakai dialog untuk membedakan
+// Admin dan Owner secara eksplisit (bukan boolean gabungan).
+const actorRoles = computed(() => auth.user?.roles ?? [])
+const actorId = computed(() => auth.user?.id ?? null)
 
 const totalPages = computed(() => Math.max(1, meta.value?.last_page ?? 1))
 
@@ -580,7 +584,8 @@ const formatCreatedAt = (value: string) => {
       v-model:open="formOpen"
       :mode="formMode"
       :user="editingUser"
-      :can-assign-owner="canAssignOwner"
+      :actor-roles="actorRoles"
+      :actor-id="actorId"
       @saved="handleSaved"
     />
 

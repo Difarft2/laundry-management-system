@@ -75,19 +75,13 @@ class PaymentController extends Controller
     /**
      * Catat pembayaran lanjutan untuk pesanan (DP/angsuran/pelunasan).
      *
-     * Owner DITOLAK untuk mencatat pembayaran (hanya Karyawan yang berwenang).
+     * Otorisasi via route middleware permission:payments.create.
+     * Owner & Karyawan: dapat mencatat pembayaran.
+     * Admin: tidak memiliki permission ini.
      */
     public function store(StorePaymentRequest $request): JsonResponse
     {
         $user = $request->user();
-
-        // Owner DITOLAK mencatat pembayaran.
-        if ($user !== null && $user->hasRole('owner')) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Owner tidak memiliki permission untuk mencatat pembayaran.',
-            ], 403);
-        }
 
         $validated = $request->validated();
 

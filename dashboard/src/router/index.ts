@@ -173,7 +173,7 @@ const router = createRouter({
       component: () => import('../views/Settings/Index.vue'),
       meta: {
         title: 'Pengaturan Sistem',
-        permission: 'settings.manage',
+        permission: 'system.manage',
         section: 'Administrasi',
       },
     },

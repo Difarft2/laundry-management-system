@@ -89,12 +89,13 @@ final class FinanceExportAndRbacTest extends CoreApiTestCase
             ->assertNotFound();
     }
 
-    public function test_admin_cannot_export_finance_report(): void
+    public function test_admin_can_export_finance_report(): void
     {
+        // Per final RBAC spec: Admin can view and export finance via finance.view.
         $admin = $this->userWithRole('admin');
         $this->actingAs($admin, 'sanctum')
             ->get('/api/v1/finance/export?type=summary')
-            ->assertForbidden();
+            ->assertOk();
     }
 
     public function test_karyawan_cannot_export_finance_report(): void
@@ -105,8 +106,9 @@ final class FinanceExportAndRbacTest extends CoreApiTestCase
             ->assertForbidden();
     }
 
-    public function test_owner_cannot_record_payment_via_api(): void
+    public function test_owner_can_record_payment_via_api(): void
     {
+        // Per final RBAC spec: Owner can record payments (payments.create).
         $owner = $this->userWithRole('owner');
         $order = $this->orderWithLines([['harga' => 10000, 'jumlah' => 1]], ['status_pesanan' => 'menunggu']);
 
@@ -119,9 +121,9 @@ final class FinanceExportAndRbacTest extends CoreApiTestCase
                 'jenis_pembayaran' => 'pelunasan',
                 'amount_received' => 10000,
             ])
-            ->assertForbidden();
+            ->assertCreated();
 
-        $this->assertSame(0, Pembayaran::count());
+        $this->assertSame(1, Pembayaran::count());
     }
 
     public function test_karyawan_can_record_payment_via_api(): void
@@ -388,12 +390,13 @@ final class FinanceExportAndRbacTest extends CoreApiTestCase
         $this->assertSame(1, $routes->filter(fn ($r) => $r->uri() === 'api/v1/payments/export')->count());
     }
 
-    public function test_finance_export_does_not_allow_admin_or_karyawan(): void
+    public function test_finance_export_allows_admin_denies_karyawan(): void
     {
+        // Per final RBAC spec: Admin can export (finance.view); Karyawan cannot.
         $admin = $this->userWithRole('admin');
         $karyawan = $this->userWithRole('karyawan');
 
-        $this->actingAs($admin, 'sanctum')->get('/api/v1/payments/export?period=rentang')->assertForbidden();
+        $this->actingAs($admin, 'sanctum')->get('/api/v1/payments/export?period=rentang')->assertOk();
         $this->actingAs($karyawan, 'sanctum')->get('/api/v1/payments/export?period=rentang')->assertForbidden();
     }
 
