@@ -16,7 +16,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 
 /**
- * SINGLE SOURCE OF TRUTH untuk perhitungan keuangan Pemuda Laundry.
+ * SINGLE SOURCE OF TRUTH untuk perhitungan keuangan Laundry Management System.
  *
  * Semua formula di bawah mengikuti Kontrak Akuntansi Owner yang disepakadi
  * di Phase 3.5 dan diterima dalam Phase 3.4. Tidak ada logika bisnis yang

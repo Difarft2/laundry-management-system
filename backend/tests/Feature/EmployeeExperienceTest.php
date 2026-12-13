@@ -216,23 +216,28 @@ final class EmployeeExperienceTest extends CoreApiTestCase
         }
     }
 
-    public function test_daily_recap_export_is_owner_only(): void
+    public function test_daily_recap_export_is_admin_and_owner_only(): void
     {
         $this->seedRoles();
         $today = now()->toDateString();
 
-        // Karyawan dan Admin tidak punya akses export (hanya Owner).
-        // Middleware permission:finance.view lulus, tapi controller abort_unless owner.
-        foreach (['karyawan', 'admin'] as $role) {
+        // P0 final: finance.view diberikan ke Admin dan Owner; Karyawan/Kurir
+        // tidak punya akses export.
+        foreach (['karyawan', 'kurir'] as $role) {
             $user = $this->userWithRole($role);
             $this->actingAs($user, 'sanctum')
                 ->get("/api/v1/employee/daily-recap/export?date={$today}")
                 ->assertForbidden();
         }
 
-        // Owner diizinkan.
+        // Owner dan Admin diizinkan (finance.view).
         $owner = $this->userWithRole('owner');
         $this->actingAs($owner, 'sanctum')
+            ->get("/api/v1/employee/daily-recap/export?date={$today}")
+            ->assertOk();
+
+        $admin = $this->userWithRole('admin');
+        $this->actingAs($admin, 'sanctum')
             ->get("/api/v1/employee/daily-recap/export?date={$today}")
             ->assertOk();
     }

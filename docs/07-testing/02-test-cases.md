@@ -1,4 +1,4 @@
-# Test Cases — Pemuda Laundry
+# Test Cases — Laundry Management Systemment System
 
 
 | ID | Area | Skenario utama | Expected result |

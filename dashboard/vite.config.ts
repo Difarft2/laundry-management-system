@@ -24,9 +24,9 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
 
       manifest: {
-        name: 'Pemuda Laundry',
+        name: 'Laundry Management System',
         short_name: 'PemudaLaundry',
-        description: 'Dashboard Pemuda Laundry',
+        description: 'Dashboard Laundry Management System',
         lang: 'id',
         start_url: '/',
         scope: '/',

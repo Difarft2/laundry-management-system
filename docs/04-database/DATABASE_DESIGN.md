@@ -1,8 +1,8 @@
-# Database Design — Pemuda Laundry
+# Database Design — Laundry Management System
 
 | Informasi     | Keterangan        |
 | ------------- | ----------------- |
-| Nama Proyek   | Pemuda Laundry    |
+| Nama Proyek   | Laundry Management System    |
 | Dokumen       | Database Design   |
 | Versi Dokumen | 1.0               |
 | Tanggal       | 10 Desember 2026  |
@@ -16,13 +16,13 @@
 
 ### 1.1 Tujuan
 
-Dokumen ini menjelaskan rancangan umum database yang digunakan oleh aplikasi Pemuda Laundry. Dokumen menjadi acuan untuk memahami arsitektur penyimpanan data, prinsip desain, pengelolaan integritas data, serta hubungan database dengan backend aplikasi.
+Dokumen ini menjelaskan rancangan umum database yang digunakan oleh aplikasi Laundry Management System. Dokumen menjadi acuan untuk memahami arsitektur penyimpanan data, prinsip desain, pengelolaan integritas data, serta hubungan database dengan backend aplikasi.
 
 Dokumen ini juga menjadi dasar penyusunan dokumentasi teknis database yang lebih terperinci.
 
 ### 1.2 Ruang Lingkup
 
-Database Pemuda Laundry digunakan untuk mendukung kebutuhan utama aplikasi, meliputi:
+Database Laundry Management System digunakan untuk mendukung kebutuhan utama aplikasi, meliputi:
 
 - Pengelolaan pengguna dan hak akses.
 - Pengelolaan pelanggan.
@@ -304,7 +304,7 @@ Pengujian yang berpotensi menghapus atau mengubah data tidak boleh dijalankan pa
 
 ## 12. Dokumentasi Terkait
 
-Dokumen ini merupakan bagian dari dokumentasi System Design Pemuda Laundry.
+Dokumen ini merupakan bagian dari dokumentasi System Design Laundry Management System.
 
 Dokumen database lainnya:
 

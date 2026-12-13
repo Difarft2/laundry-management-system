@@ -312,15 +312,18 @@ final class PaymentMethodNormalizationAndFilterTest extends CoreApiTestCase
             ->assertJsonPath('data.total', 80000);
     }
 
-    public function test_export_access_is_owner_only(): void
+    public function test_export_access_is_admin_and_owner_only(): void
     {
         $owner = $this->userWithRole('owner');
         $admin = $this->userWithRole('admin');
         $karyawan = $this->userWithRole('karyawan');
+        $kurir = $this->userWithRole('kurir');
 
+        // P0 final: finance.view -> Admin & Owner boleh ekspor; Karyawan/Kurir tidak.
         $this->actingAs($owner, 'sanctum')->get('/api/v1/finance/export?period=rentang')->assertOk();
-        $this->actingAs($admin, 'sanctum')->get('/api/v1/finance/export?period=rentang')->assertForbidden();
+        $this->actingAs($admin, 'sanctum')->get('/api/v1/finance/export?period=rentang')->assertOk();
         $this->actingAs($karyawan, 'sanctum')->get('/api/v1/finance/export?period=rentang')->assertForbidden();
+        $this->actingAs($kurir, 'sanctum')->get('/api/v1/finance/export?period=rentang')->assertForbidden();
     }
 
     /**
