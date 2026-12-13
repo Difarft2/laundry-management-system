@@ -16,6 +16,10 @@ class SettingResource extends JsonResource
             'logo_path' => $this->logo_path,
             'logo_url' => $this->logo_path ? url($this->logo_path) : null,
             'nomor_laundry' => $this->nomor_laundry,
+            'alamat' => $this->alamat,
+            'google_maps_url' => $this->google_maps_url,
+            'latitude' => $this->latitude,
+            'longitude' => $this->longitude,
             'updated_at' => $this->updated_at,
         ];
     }

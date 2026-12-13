@@ -5,6 +5,10 @@ export interface AppSetting {
   logo_path: string | null
   logo_url: string | null
   nomor_laundry: string
+  alamat: string | null
+  google_maps_url: string | null
+  latitude: number | null
+  longitude: number | null
   updated_at?: string | null
 }
 
@@ -12,6 +16,8 @@ export interface UpdateSettingPayload {
   nama_app: string
   versi_app: string
   nomor_laundry: string
+  alamat: string
+  google_maps_url: string
   logo_path?: string | null
 }
 
@@ -23,4 +29,8 @@ export const DEFAULT_APP_SETTING: AppSetting = {
   logo_path: null,
   logo_url: null,
   nomor_laundry: '081217931918',
+  alamat: null,
+  google_maps_url: null,
+  latitude: null,
+  longitude: null,
 }

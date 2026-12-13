@@ -3,9 +3,13 @@ const DEFAULT_NAMA = "Pemuda Laundry";
 const DEFAULT_NOMOR = "081217931918";
 
 const { data: pengaturan } = await useFetch<{
-  nama_app: string;
-  nomor_laundry: string;
-}>("/api/settings", { default: () => ({ nama_app: "", nomor_laundry: "" }) });
+  nama_app: string
+  nomor_laundry: string
+  alamat: string
+  google_maps_url: string
+  latitude: number | string | null
+  longitude: number | string | null
+}>('/api/settings', { default: () => ({ nama_app: '', nomor_laundry: '', alamat: '', google_maps_url: '', latitude: null, longitude: null }) })
 
 const namaLaundry = computed(
   () => pengaturan.value?.nama_app?.trim() || DEFAULT_NAMA,
@@ -27,10 +31,15 @@ useHead({
   title: () => `${namaLaundry.value} | Laundry Bojonegoro`,
 });
 
-const ADDRESS =
-  "Jl. Pemuda Timur No.8-2, Ngrowo, Kec. Bojonegoro, Kabupaten Bojonegoro, Jawa Timur 62119";
-const MAP_EMBED =
-  "https://www.google.com/maps?q=Pemuda+laundry+Bojonegoro&output=embed";
+const DEFAULT_ADDRESS = 'Jl. Pemuda Timur No.8-2, Ngrowo, Kec. Bojonegoro, Kabupaten Bojonegoro, Jawa Timur 62119'
+const DEFAULT_MAP = 'https://www.google.com/maps?q=Pemuda+laundry+Bojonegoro&output=embed'
+const ADDRESS = computed(() => pengaturan.value?.alamat?.trim() || DEFAULT_ADDRESS)
+const MAP_EMBED = computed(() => {
+  const { latitude, longitude } = pengaturan.value ?? {}
+  return latitude != null && longitude != null
+    ? `https://www.google.com/maps?q=${latitude},${longitude}&output=embed`
+    : DEFAULT_MAP
+})
 
 const navItems = [
   { label: "Home", href: "#home" },
@@ -441,6 +450,12 @@ const submitDeliveryForm = async () => {
           <p class="eyebrow">Lokasi Kami</p>
           <h2 class="section-title">{{ namaLaundry }} Bojonegoro</h2>
           <p>{{ ADDRESS }}</p>
+          <a
+            v-if="pengaturan?.google_maps_url"
+            :href="pengaturan.google_maps_url"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Buka di Google Maps</a>
         </div>
         <div class="map-frame">
           <iframe

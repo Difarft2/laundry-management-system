@@ -23,6 +23,8 @@ class UpdateSettingRequest extends FormRequest
                 'max:30',
                 'regex:/^[0-9+\-\s()]+$/',
             ],
+            'alamat' => ['nullable', 'string', 'max:500'],
+            'google_maps_url' => ['nullable', 'url:http,https', 'max:1000'],
         ];
     }
 
