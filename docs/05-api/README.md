@@ -1,4 +1,4 @@
-# API Documentation — Pemuda Laundry
+# API Documentation — Laundry Management Systemment System
 
 ## Cakupan
 - Base path: `/api/v1`
@@ -22,6 +22,10 @@
 13. [Employee Experience](13-employee-experience.md)
 14. [Role & Permissions](14-role-permissions.md)
 15. [Response & Errors](15-response-and-errors.md)
+
+## Dokumen RBAC
+- [RBAC Phase 2 — Implementation Summary](RBAC_PHASE2_IMPLEMENTATION.md)
+- [RBAC Phase 3 — Full Multi-Role Management](RBAC_PHASE3_MULTI_ROLE.md)
 
 ## Base URL
 ```text

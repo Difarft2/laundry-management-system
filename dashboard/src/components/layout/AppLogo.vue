@@ -29,7 +29,12 @@ const iconClass = computed(() => ({ sm: 'size-5', md: 'size-6', lg: 'size-7' })[
 
 <template>
   <span
-    :class="cn('flex shrink-0 items-center justify-center overflow-hidden bg-brand-500 text-white', boxClass)"
+    :class="
+      cn(
+        'flex shrink-0 items-center justify-center overflow-hidden bg-brand-500 text-white',
+        boxClass,
+      )
+    "
   >
     <img
       v-if="settings.current.logo_url && !imageFailed"

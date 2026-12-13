@@ -25,8 +25,8 @@ const props = defineProps<{
   open: boolean
   mode: UserFormMode
   user: AuthUser | null
-  /** Hanya owner yang boleh memberikan role owner. */
-  canAssignOwner: boolean
+  actorRoles?: string[]
+  actorId?: number | null
 }>()
 
 const emit = defineEmits<{
@@ -43,18 +43,90 @@ const fieldErrors = ref<Record<string, string>>({})
 
 const isCreate = computed(() => props.mode === 'create')
 
-const targetIsOwner = computed(() => props.user?.roles.includes('owner') ?? false)
+const actorRoleSet = computed(() => new Set(props.actorRoles ?? []))
+const actorIsAdmin = computed(() => actorRoleSet.value.has('admin'))
+const actorIsOwner = computed(() => actorRoleSet.value.has('owner'))
+const actorHasRoleManagement = computed(() => actorIsAdmin.value || actorIsOwner.value)
 
-/**
- * Owner hanya boleh diubah role-nya oleh owner. Untuk pengguna tanpa role
- * owner, bagian role dinonaktifkan dan `roles` tidak dikirim agar role owner
- * tidak hilang.
- */
-const canEditRoles = computed(() => props.canAssignOwner || !targetIsOwner.value)
-
-const roleOptions = computed(() =>
-  ROLE_OPTIONS.filter((role) => role.value !== 'owner' || props.canAssignOwner),
+const isSelfTarget = computed(
+  () => props.user !== null && props.actorId != null && props.actorId === props.user.id,
 )
+
+const manageableRoles = computed<string[]>(() => {
+  if (actorIsAdmin.value) return ['owner', 'karyawan', 'kurir']
+  if (actorIsOwner.value) return ['karyawan', 'kurir']
+  return []
+})
+
+const editableRoleOptions = computed(() =>
+  ROLE_OPTIONS.filter((role) => manageableRoles.value.includes(role.value)),
+)
+
+const canEditRolesTarget = computed(() => {
+  if (isCreate.value) return actorHasRoleManagement.value
+  if (!props.user || isSelfTarget.value) return false
+
+  if (actorIsAdmin.value) {
+    return !props.user.roles.includes('admin')
+  }
+
+  if (actorIsOwner.value) {
+    return (
+      !props.user.roles.includes('owner') &&
+      !props.user.roles.includes('admin') &&
+      props.user.roles.length > 0
+    )
+  }
+
+  return false
+})
+
+const roleEditDisabledReason = computed<string | null>(() => {
+  if (isCreate.value || !props.user) return null
+  if (isSelfTarget.value) return 'Anda tidak dapat mengubah role akun sendiri.'
+
+  if (!actorHasRoleManagement.value) {
+    return 'Anda tidak memiliki izin untuk mengelola role pengguna.'
+  }
+
+  if (actorIsAdmin.value && props.user.roles.includes('admin')) {
+    return 'Admin tidak dapat mengelola role akun Admin lain.'
+  }
+
+  if (
+    actorIsOwner.value &&
+    (props.user.roles.includes('owner') || props.user.roles.includes('admin'))
+  ) {
+    return 'Owner hanya dapat mengelola akun Karyawan atau Kurir.'
+  }
+
+  return null
+})
+
+const canManageOwnerRole = computed(() => actorIsAdmin.value)
+
+const selectedRoles = computed(() => form.roles)
+
+const rolesToRemove = computed(() => {
+  if (isCreate.value || !props.user || !canEditRolesTarget.value) return []
+
+  const selected = new Set(selectedRoles.value)
+
+  return props.user.roles.filter(
+    (role) => manageableRoles.value.includes(role) && !selected.has(role),
+  )
+})
+
+const rolesToAdd = computed(() => {
+  if (isCreate.value || !props.user || !canEditRolesTarget.value) return []
+
+  const current = new Set(props.user.roles)
+  const selected = new Set(selectedRoles.value)
+
+  return manageableRoles.value.filter((role) => selected.has(role) && !current.has(role))
+})
+
+const roleChangesPending = computed(() => rolesToAdd.value.length + rolesToRemove.value.length > 0)
 
 const localErrors = computed(() => validateUserForm(form, props.mode))
 
@@ -75,10 +147,46 @@ const clearServerError = () => {
 }
 
 const toggleRole = (role: string, checked: boolean) => {
-  if (!canEditRoles.value) return
+  if (!manageableRoles.value.includes(role)) return
 
-  form.roles = checked ? [...form.roles, role] : form.roles.filter((item) => item !== role)
+  if (isCreate.value) {
+    form.roles = checked
+      ? Array.from(new Set([...form.roles, role]))
+      : form.roles.filter((item) => item !== role)
+
+    clearServerError()
+    return
+  }
+
+  if (!canEditRolesTarget.value) return
+
+  if (checked) {
+    if (!form.roles.includes(role)) {
+      form.roles = [...form.roles, role]
+    }
+  } else {
+    form.roles = form.roles.filter((item) => item !== role)
+  }
+
   clearServerError()
+}
+
+/**
+ * Sinkronisasi daftar role final melalui satu request atomik.
+ * Tidak menggunakan request add/remove secara berurutan.
+ */
+const applyRoleChanges = async (): Promise<AuthUser | null> => {
+  if (isCreate.value || !props.user || !roleChangesPending.value) {
+    return null
+  }
+
+  const finalRoles = props.user.roles
+    .filter((role) => !manageableRoles.value.includes(role))
+    .concat(form.roles.filter((role) => manageableRoles.value.includes(role)))
+
+  return usersApi.updateRoles(props.user.id, {
+    roles: Array.from(new Set(finalRoles)),
+  })
 }
 
 watch(
@@ -134,8 +242,12 @@ const onSubmit = async (event?: Event) => {
         name: form.name.trim(),
         email: form.email.trim(),
         ...(noHp ? { no_hp: noHp } : {}),
-        ...(canEditRoles.value ? { roles: form.roles } : {}),
       })
+
+      if (roleChangesPending.value) {
+        const roleResult = await applyRoleChanges()
+        if (roleResult) saved = roleResult
+      }
     } else {
       return
     }
@@ -269,14 +381,14 @@ const onSubmit = async (event?: Event) => {
         <Field :data-invalid="Boolean(errorOf('roles'))" class="gap-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <FieldLabel>Role <span class="text-red-500">*</span></FieldLabel>
-            <Badge v-if="!canEditRoles" color="warning" size="sm">
-              Hanya owner dapat mengubah role owner
+            <Badge v-if="roleEditDisabledReason" color="warning" size="sm">
+              {{ roleEditDisabledReason }}
             </Badge>
           </div>
 
           <div class="grid gap-2 sm:grid-cols-2">
             <label
-              v-for="role in roleOptions"
+              v-for="role in editableRoleOptions"
               :key="role.value"
               :for="`role-${role.value}`"
               class="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3 transition-colors dark:border-gray-800"
@@ -289,7 +401,7 @@ const onSubmit = async (event?: Event) => {
               <Checkbox
                 :id="`role-${role.value}`"
                 :model-value="form.roles.includes(role.value)"
-                :disabled="!canEditRoles"
+                :disabled="!canEditRolesTarget"
                 class="mt-0.5"
                 @update:model-value="toggleRole(role.value, Boolean($event))"
               />
@@ -306,8 +418,11 @@ const onSubmit = async (event?: Event) => {
 
           <FieldError :errors="[{ message: errorOf('roles') }]" />
 
-          <p v-if="!canAssignOwner" class="text-xs text-gray-400 dark:text-gray-500">
-            Role owner hanya dapat diberikan oleh pengguna dengan role owner.
+          <p
+            v-if="actorHasRoleManagement && !canManageOwnerRole"
+            class="text-xs text-gray-400 dark:text-gray-500"
+          >
+            Hanya Admin yang dapat memberikan atau mencabut role Owner.
           </p>
         </Field>
 

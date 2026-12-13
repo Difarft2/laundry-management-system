@@ -37,9 +37,9 @@ final class FinanceExportController extends Controller
     public function export(Request $request): StreamedResponse
     {
         abort_unless(
-            $request->user()->hasRole('owner'),
+            $request->user()->hasPermissionTo('finance.view'),
             403,
-            'Hanya Owner yang memiliki hak untuk mengekspor laporan keuangan.'
+            'Hanya Admin dan Owner yang dapat mengekspor laporan keuangan.'
         );
 
         [$from, $to, $period] = $this->resolvePeriod($request);
@@ -292,9 +292,9 @@ final class FinanceExportController extends Controller
     public function exportPayments(Request $request): StreamedResponse
     {
         abort_unless(
-            $request->user()->hasRole('owner'),
+            $request->user()->hasPermissionTo('finance.view'),
             403,
-            'Hanya Owner yang memiliki hak untuk mengekspor pembayaran.'
+            'Hanya Admin dan Owner yang dapat mengekspor pembayaran.'
         );
 
         $status = $request->input('status_pembayaran');

@@ -203,15 +203,16 @@ final class RolePermissionEscalationTest extends CoreApiTestCase
                 ->assertForbidden();
         }
 
-        // Owner has roles.manage per FEATURE_MATRIX §3, so may manage V1
-        // permissions (and user overrides) — but not BI/sensitive ones.
+        // Owner has users.update but NOT roles.manage per final RBAC spec:
+        // role-level permission management is Admin-only. Owner may still manage
+        // user-level overrides for Karyawan/Kurir targets.
         $owner = $this->userWithRole('owner');
 
         $this->actingAs($owner, 'sanctum')
             ->putJson('/api/v1/role-permission/karyawan', [
                 'permissions' => [['name' => 'orders.update', 'status' => 'GRANT']],
             ])
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingAs($owner, 'sanctum')
             ->putJson('/api/v1/user-permission/'.$target->id, [

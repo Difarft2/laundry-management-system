@@ -38,17 +38,7 @@ class UpdateUserRequest extends FormRequest
                 'max:20',
             ],
             'roles' => [
-                'sometimes',
-                'required',
-                'array',
-                'min:1',
-            ],
-            'roles.*' => [
-                'required',
-                'string',
-                'distinct',
-                Rule::exists('roles', 'name')
-                    ->where('guard_name', 'web'),
+                'prohibited',
             ],
         ];
     }

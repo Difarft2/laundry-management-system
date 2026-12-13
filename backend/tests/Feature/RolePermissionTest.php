@@ -28,13 +28,16 @@ class RolePermissionTest extends TestCase
         return $user->fresh();
     }
 
-    public function test_only_karyawan_can_create_orders(): void
+    public function test_only_owner_and_karyawan_can_create_orders(): void
     {
         $this->assertTrue(
             $this->userWithRole('karyawan')->hasPermissionTo('orders.create')
         );
+        $this->assertTrue(
+            $this->userWithRole('owner')->hasPermissionTo('orders.create')
+        );
 
-        foreach (['owner', 'admin', 'kurir'] as $role) {
+        foreach (['admin', 'kurir'] as $role) {
             $this->assertFalse(
                 $this->userWithRole($role)->hasPermissionTo('orders.create'),
                 "Role {$role} tidak boleh memiliki orders.create."
@@ -69,10 +72,23 @@ class RolePermissionTest extends TestCase
         }
 
         // Admin manages users, services, service-times, payment-methods in V1.
+        // P0 final: services/service-times/payment-methods CRUD are Owner-only;
+        // Admin is read-only for those master-data tables.
         $managementPermissions = [
             'users.create',
             'users.update',
             'users.delete',
+        ];
+
+        foreach ($managementPermissions as $permission) {
+            $this->assertTrue(
+                $admin->hasPermissionTo($permission),
+                "Admin harus memiliki {$permission}."
+            );
+        }
+
+        // Admin: read-only on master-data CRUD (Owner-only per P0 final).
+        $forbiddenManagementPermissions = [
             'services.create',
             'services.update',
             'services.delete',
@@ -84,10 +100,10 @@ class RolePermissionTest extends TestCase
             'payment-methods.delete',
         ];
 
-        foreach ($managementPermissions as $permission) {
-            $this->assertTrue(
+        foreach ($forbiddenManagementPermissions as $permission) {
+            $this->assertFalse(
                 $admin->hasPermissionTo($permission),
-                "Admin harus memiliki {$permission}."
+                "Admin tidak boleh memiliki {$permission}."
             );
         }
 
@@ -96,7 +112,6 @@ class RolePermissionTest extends TestCase
         $writePermissions = [
             'orders.create',
             'orders.update',
-            'orders.delete',
             'orders.update-status',
             'payments.create',
             'laundry.update',
@@ -107,6 +122,10 @@ class RolePermissionTest extends TestCase
             'finance.manage',
         ];
 
+        // Admin HAS orders.delete (V1 contract) but is read-only on order
+        // fulfillment; the forbidden set excludes it.
+        $this->assertTrue($admin->hasPermissionTo('orders.delete'));
+
         foreach ($writePermissions as $permission) {
             $this->assertFalse(
                 $admin->hasPermissionTo($permission),
@@ -114,17 +133,24 @@ class RolePermissionTest extends TestCase
             );
         }
 
-        // Admin manages global settings and role access.
-        $this->assertTrue($admin->hasPermissionTo('settings.manage'));
+        // Admin manages technical system settings (system.manage) and role access.
+        $this->assertTrue($admin->hasPermissionTo('system.manage'));
         $this->assertTrue($admin->hasPermissionTo('roles.manage'));
+        // Admin does NOT own business configuration (Owner-only).
+        $this->assertFalse($admin->hasPermissionTo('business.manage'));
     }
 
-    public function test_owner_cannot_create_orders_or_manage_master_data(): void
+    public function test_owner_has_order_payment_and_master_data_authority(): void
     {
         $owner = $this->userWithRole('owner');
 
-        $forbiddenPermissions = [
+        // P0 final: Owner may create/update orders, record payments, and manage
+        // master data (services, service-times, payment-methods).
+        $grantedPermissions = [
             'orders.create',
+            'orders.update',
+            'orders.update-status',
+            'payments.create',
             'services.create',
             'services.update',
             'services.delete',
@@ -134,10 +160,26 @@ class RolePermissionTest extends TestCase
             'payment-methods.create',
             'payment-methods.update',
             'payment-methods.delete',
-            // Owner is read-only on operational flows: no order creation,
-            // no payment capture, no laundry mutation, no delivery assignment.
-            'payments.create',
             'laundry.update',
+        ];
+
+        foreach ($grantedPermissions as $permission) {
+            $this->assertTrue(
+                $owner->hasPermissionTo($permission),
+                "Owner harus memiliki {$permission}."
+            );
+        }
+
+        // P0 final decision: Owner HAS users.delete, but controller-level
+        // target-role enforcement restricts the target to Karyawan/Kurir only
+        // (Owner tidak boleh menghapus/mengelola Admin atau Owner).
+        $this->assertTrue(
+            $owner->hasPermissionTo('users.delete'),
+            'Owner harus memiliki users.delete (target dibatasi Karyawan/Kurir di controller).'
+        );
+
+        // Owner remains forbidden from delivery mutation.
+        $forbiddenPermissions = [
             'delivery.assign',
             'delivery.update',
             'delivery.verify',
@@ -150,11 +192,13 @@ class RolePermissionTest extends TestCase
             );
         }
 
-        // FEATURE_MATRIX §3: Role & Permission (roles.manage) and System
-        // Settings (settings.manage) are owned by owner + admin.
-        // finance.manage is Owner-only per RBAC contract (Expenses menu).
-        $this->assertTrue($owner->hasPermissionTo('roles.manage'));
-        $this->assertTrue($owner->hasPermissionTo('settings.manage'));
+        // FEATURE_MATRIX §3: P0 final — roles.manage is Admin-only (Owner is
+        // denied on the role-permission endpoint), system.manage (technical
+        // settings) is Admin-only, business.manage is Owner-only for business
+        // config. finance.manage is Owner-only per RBAC contract (Expenses menu).
+        $this->assertFalse($owner->hasPermissionTo('roles.manage'));
+        $this->assertFalse($owner->hasPermissionTo('system.manage'));
+        $this->assertTrue($owner->hasPermissionTo('business.manage'));
         $this->assertTrue($owner->hasPermissionTo('finance.manage'));
 
         $allowedPermissions = [
@@ -162,7 +206,6 @@ class RolePermissionTest extends TestCase
             'users.view',
             'users.create',
             'users.update',
-            'users.delete',
             'orders.view',
             'payments.view',
             'delivery.view',
@@ -177,7 +220,7 @@ class RolePermissionTest extends TestCase
         }
     }
 
-    public function test_karyawan_can_create_orders_and_manage_master_data(): void
+    public function test_karyawan_can_create_orders_but_not_manage_master_data(): void
     {
         $karyawan = $this->userWithRole('karyawan');
 
@@ -186,9 +229,9 @@ class RolePermissionTest extends TestCase
             'orders.view',
             'orders.update',
             'orders.update-status',
-            'services.create',
-            'service-times.create',
-            'payment-methods.create',
+            'services.view',
+            'service-times.view',
+            'payment-methods.view',
             'payments.create',
             'laundry.update',
         ];
@@ -200,10 +243,33 @@ class RolePermissionTest extends TestCase
             );
         }
 
+        // P0 final: Karyawan is operational read-only on master data (services,
+        // service-times, payment-methods CRUD are Owner-only).
+        $forbiddenMasterData = [
+            'services.create',
+            'services.update',
+            'services.delete',
+            'service-times.create',
+            'service-times.update',
+            'service-times.delete',
+            'payment-methods.create',
+            'payment-methods.update',
+            'payment-methods.delete',
+        ];
+
+        foreach ($forbiddenMasterData as $permission) {
+            $this->assertFalse(
+                $karyawan->hasPermissionTo($permission),
+                "Karyawan tidak boleh memiliki {$permission}."
+            );
+        }
+
         $this->assertFalse($karyawan->hasPermissionTo('reports.view'));
         $this->assertFalse($karyawan->hasPermissionTo('users.view'));
         $this->assertFalse($karyawan->hasPermissionTo('settings.manage'));
         $this->assertFalse($karyawan->hasPermissionTo('roles.manage'));
+        $this->assertFalse($karyawan->hasPermissionTo('system.manage'));
+        $this->assertFalse($karyawan->hasPermissionTo('business.manage'));
     }
 
     public function test_kurir_only_has_delivery_access(): void
@@ -260,8 +326,8 @@ class RolePermissionTest extends TestCase
         $this->assertFalse($owner->hasPermissionTo('delivery.assign'));
         $this->assertFalse($admin->hasPermissionTo('delivery.update'));
 
-        // Karyawan mutates laundry and delivery flows.
-        $this->assertTrue($karyawan->hasPermissionTo('service-times.create'));
+        // Karyawan mutates laundry and delivery flows (master data read-only).
+        $this->assertTrue($karyawan->hasPermissionTo('service-times.view'));
         $this->assertTrue($karyawan->hasPermissionTo('laundry.update'));
         $this->assertTrue($karyawan->hasPermissionTo('delivery.assign'));
         $this->assertTrue($karyawan->hasPermissionTo('delivery.verify'));
@@ -316,14 +382,20 @@ class RolePermissionTest extends TestCase
         $this->assertTrue($this->userWithRole('kurir')->hasPermissionTo('delivery.update'));
     }
 
-    public function test_admin_and_owner_are_forbidden_from_creating_orders_via_api(): void
+    public function test_owner_and_admin_can_create_orders_via_api(): void
     {
-        foreach (['admin', 'owner'] as $role) {
-            $response = $this->actingAs($this->userWithRole($role), 'sanctum')
-                ->postJson('/api/v1/orders', []);
+        $ownerResponse = $this->actingAs($this->userWithRole('owner'), 'sanctum')
+            ->postJson('/api/v1/orders', []);
 
-            $response->assertForbidden();
-        }
+        // Owner has orders.create per P0 final spec (body validation happens next).
+        $this->assertNotSame(403, $ownerResponse->status());
+        $ownerResponse->assertJsonValidationErrors('nama_pelanggan');
+
+        $adminResponse = $this->actingAs($this->userWithRole('admin'), 'sanctum')
+            ->postJson('/api/v1/orders', []);
+
+        // Admin does NOT have orders.create (read-only on order creation).
+        $adminResponse->assertForbidden();
     }
 
     public function test_bi_permissions_cannot_be_managed_or_listed_through_v1_endpoints(): void
@@ -399,14 +471,15 @@ class RolePermissionTest extends TestCase
                 ->assertForbidden();
         }
 
-        // Owner has roles.manage per FEATURE_MATRIX §3, so may open the role
-        // permission UI, but is still forbidden from managing BI permissions
-        // (retired domain) through the V1 endpoints.
+        // Owner may manage Karyawan permissions via user-level overrides
+        // (roles.manage/role-permission is Admin-only per final blueprint), but
+        // is still forbidden from managing BI permissions (retired domain)
+        // through the V1 endpoints.
         $owner = $this->userWithRole('owner');
 
         $this->actingAs($owner, 'sanctum')
             ->getJson('/api/v1/role-permission/karyawan')
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingAs($owner, 'sanctum')
             ->getJson('/api/v1/user-permission/'.$target->id)

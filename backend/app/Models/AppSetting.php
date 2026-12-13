@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class AppSetting extends Model
 {
     public const DEFAULTS = [
-        'nama_app' => 'Pemuda Laundry',
+        'nama_app' => 'Laundry Management System',
         'versi_app' => '1.0.0',
         'logo_path' => null,
         'nomor_laundry' => '081217931918',

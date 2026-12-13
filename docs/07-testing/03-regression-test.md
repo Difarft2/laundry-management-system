@@ -1,4 +1,4 @@
-# Regression Test — Pemuda Laundry
+# Regression Test — Laundry Management Systemment System
 
 **Status:** Reviewed
 

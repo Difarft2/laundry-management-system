@@ -18,7 +18,7 @@ export interface UpdateSettingPayload {
 /** Dipakai saat API belum sempat memuat atau sedang bermasalah. */
 export const DEFAULT_APP_SETTING: AppSetting = {
   id_setting: 1,
-  nama_app: 'Pemuda Laundry',
+  nama_app: 'Laundry Management Systemment System',
   versi_app: '1.0.0',
   logo_path: null,
   logo_url: null,

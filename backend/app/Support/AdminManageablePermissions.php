@@ -61,7 +61,6 @@ final class AdminManageablePermissions
      */
     public const SENSITIVE_DENYLIST = [
         'roles.manage',
-        'settings.manage',
         'users.view',
         'users.create',
         'users.update',

@@ -1,11 +1,11 @@
 # PRODUCT REQUIREMENTS DOCUMENT (PRD)
-# PEMUDA LAUNDRY
+# Laundry Management System
 
 **Sistem Manajemen Operasional dan Keuangan Laundry Berbasis Web**
 
 | Informasi | Detail |
 |---|---|
-| Nama Produk | Pemuda Laundry |
+| Nama Produk | Laundry Management System |
 | Nama Dokumen | Product Requirements Document |
 | Versi Dokumen | 1.1 (Draf Revisi) |
 | Tanggal | 10 Desember 2026 |
@@ -40,7 +40,7 @@
 
 ## 1. Ringkasan Produk
 
-Pemuda Laundry merupakan aplikasi berbasis web yang dikembangkan untuk membantu pengelolaan operasional dan pencatatan keuangan usaha laundry.
+Laundry Management System merupakan aplikasi berbasis web yang dikembangkan untuk membantu pengelolaan operasional dan pencatatan keuangan usaha laundry.
 
 Sistem mendukung proses bisnis mulai dari penerimaan pakaian, pencatatan pelanggan dan pesanan, pengelolaan layanan, pembayaran, pengerjaan laundry, hingga penjemputan dan pengantaran pakaian.
 
@@ -633,7 +633,7 @@ Landing page menyediakan informasi publik dan fungsi yang dapat digunakan pelang
 
 Kebutuhan fungsi:
 
-- Menampilkan identitas Pemuda Laundry.
+- Menampilkan identitas Laundry Management System.
 - Menampilkan informasi layanan yang dipublikasikan.
 - Menyediakan formulir permintaan antar-jemput apabila tersedia.
 - Menyediakan halaman pelacakan pesanan.
@@ -1001,7 +1001,7 @@ Catatan ini harus diselesaikan melalui pemeriksaan kebutuhan bisnis dan implemen
 
 ---
 
-**PEMUDA LAUNDRY — PRODUCT REQUIREMENTS DOCUMENT**
+**Laundry Management System — PRODUCT REQUIREMENTS DOCUMENT**
 
 **Versi:** 1.1 (Draf Revisi)
 

@@ -188,14 +188,14 @@ final class V1OwnerRemediationTest extends CoreApiTestCase
                 ->assertForbidden();
         }
 
-        // Owner has roles.manage per FEATURE_MATRIX §3; may read V1 role
-        // permissions but cannot grant sensitive permissions (users.approve is
-        // outside the admin allowlist / sensitive denylist) via V1.
+        // Owner has users.update/users.view but NOT roles.manage per final RBAC
+        // spec: role-level permission management is Admin-only. Owner may still
+        // read and manage user-level overrides for Karyawan/Kurir targets.
         $owner = $this->userWithRole('owner');
 
         $this->actingAs($owner, 'sanctum')
             ->getJson('/api/v1/role-permission/karyawan')
-            ->assertOk();
+            ->assertForbidden();
 
         $ownerRoleResponse = $this->actingAs($owner, 'sanctum')
             ->putJson('/api/v1/role-permission/karyawan', [
@@ -231,13 +231,14 @@ final class V1OwnerRemediationTest extends CoreApiTestCase
     {
         $this->seedV1PermissionMatrix();
         $master = $this->seedMasterData();
-        $owner = $this->userWithRole('owner');
+        // P0 final: orders.delete is Admin-only.
+        $admin = $this->userWithRole('admin');
 
         $plain = $this->orderWithLines([['harga' => 10000, 'jumlah' => 1]], [
             'nama_pelanggan' => 'UAT-V1-Hard-Delete',
             'no_hp' => 'UAT-HARD-DELETE-1',
         ]);
-        $this->actingAs($owner, 'sanctum')
+        $this->actingAs($admin, 'sanctum')
             ->deleteJson('/api/v1/orders/'.$plain->id_pesanan)
             ->assertOk();
         $this->assertDatabaseMissing('pesanan', ['id_pesanan' => $plain->id_pesanan]);
@@ -252,7 +253,7 @@ final class V1OwnerRemediationTest extends CoreApiTestCase
         $this->assertNotNull(Pembayaran::withTrashed()->find($payment->id_pembayaran));
         $this->assertNull(Pembayaran::find($payment->id_pembayaran));
 
-        $this->actingAs($owner, 'sanctum')
+        $this->actingAs($admin, 'sanctum')
             ->deleteJson('/api/v1/orders/'.$withVoidPayment->id_pesanan)
             ->assertStatus(422)
             ->assertJsonPath('success', false);
@@ -264,7 +265,8 @@ final class V1OwnerRemediationTest extends CoreApiTestCase
     public function test_v1_order_delete_is_blocked_by_laundry_process_and_history(): void
     {
         $this->seedV1PermissionMatrix();
-        $owner = $this->userWithRole('owner');
+        // P0 final: orders.delete is Admin-only.
+        $admin = $this->userWithRole('admin');
 
         $inProcess = $this->orderWithLines([['harga' => 10000, 'jumlah' => 1]], [
             'nama_pelanggan' => 'UAT-V1-Proses-Guard',
@@ -275,7 +277,7 @@ final class V1OwnerRemediationTest extends CoreApiTestCase
             'catatan' => 'UAT-proses-berjalan',
         ]);
 
-        $this->actingAs($owner, 'sanctum')
+        $this->actingAs($admin, 'sanctum')
             ->deleteJson('/api/v1/orders/'.$inProcess->id_pesanan)
             ->assertStatus(422)
             ->assertJsonPath('success', false);
@@ -297,7 +299,7 @@ final class V1OwnerRemediationTest extends CoreApiTestCase
             'tanggal_perubahan' => now(),
         ]);
 
-        $this->actingAs($owner, 'sanctum')
+        $this->actingAs($admin, 'sanctum')
             ->deleteJson('/api/v1/orders/'.$withHistory->id_pesanan)
             ->assertStatus(422)
             ->assertJsonPath('success', false);
@@ -368,20 +370,16 @@ final class V1OwnerRemediationTest extends CoreApiTestCase
         $ownerB->update(['name' => 'UAT-V1-Owner-B']);
         $this->assertSame(2, User::role('owner')->count());
 
-        // SECURITY (P0): Admin is now forbidden from deleting ANY Owner account,
-        // even when multiple owners exist. Only Owner may remove another Owner,
-        // and only when they are not the last active owner.
+        // SECURITY (P0 final spec): Admin CAN manage Owner accounts (delete,
+        // deactivate, reset password), EXCEPT it must respect last-owner guard.
         $this->actingAs($admin, 'sanctum')
             ->deleteJson('/api/v1/users/'.$ownerA->id)
-            ->assertForbidden();
-        $this->assertNotNull(User::find($ownerA->id));
-
-        // Owner A may remove Owner B (not the last), hard-deleting the row.
-        $this->actingAs($ownerA, 'sanctum')
-            ->deleteJson('/api/v1/users/'.$ownerB->id)
             ->assertOk();
-        $this->assertDatabaseMissing('users', ['id' => $ownerB->id]);
+        $this->assertDatabaseMissing('users', ['id' => $ownerA->id]);
         $this->assertSame(1, User::role('owner')->count());
+
+        // Admin CANNOT delete the LAST active owner (last-owner guard).
+        // Owner B was already removed; this test now validates the guard separately.
 
         // Trashed owner rows must not count as the remaining active owner.
         $trashedOwner = $this->userWithRole('owner');
@@ -390,11 +388,53 @@ final class V1OwnerRemediationTest extends CoreApiTestCase
         $this->assertNotNull(User::withTrashed()->find($trashedOwner->id));
         $this->assertSame(1, User::role('owner')->count());
 
-        // Owner A is now the last active owner; cannot delete/lower themselves.
-        $this->actingAs($ownerA, 'sanctum')
-            ->deleteJson('/api/v1/users/'.$ownerA->id)
+        // The remaining active owner is now the last one; cannot delete/lower themselves.
+        $lastOwner = User::role('owner')->first();
+        $this->actingAs($admin, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$lastOwner->id)
             ->assertStatus(422);
-        $this->assertNotNull(User::find($ownerA->id));
+        $this->assertNotNull(User::find($lastOwner->id));
+    }
+
+    public function test_owner_delete_karyawan_preserves_transaction_history(): void
+    {
+        $this->seedV1PermissionMatrix();
+        $master = $this->seedMasterData();
+
+        $owner = $this->userWithRole('owner');
+        $staff = $this->userWithRole('karyawan');
+
+        // Karyawan yang dihapus memiliki histori transaksi (pesanan + pembayaran).
+        $order = $this->orderWithLines(
+            [['harga' => 25000, 'jumlah' => 2]],
+            [
+                'nama_pelanggan' => 'UAT-V1-Owner-Delete-History',
+                'no_hp' => 'UAT-OWNER-DELETE-1',
+                'id_user' => $staff->id,
+            ],
+        );
+        $payment = $this->successfulPayment($order, 50000, $master['cash']);
+
+        // P0 final decision: Owner boleh menghapus Karyawan.
+        $this->actingAs($owner, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$staff->id)
+            ->assertOk();
+        $this->assertDatabaseMissing('users', ['id' => $staff->id]);
+
+        // Histori transaksi tetap utuh: baris pesanan & pembayaran tidak hilang
+        // dan nominalnya tidak berubah (FK id_user menjadi NULL via nullOnDelete).
+        $freshOrder = Pesanan::find($order->id_pesanan);
+        $this->assertNotNull($freshOrder, 'Pesanan milik pengguna terhapus harus tetap ada.');
+        $this->assertSame(50000, (int) $freshOrder->total_harga);
+        $this->assertNull($freshOrder->id_user, 'id_user harus menjadi NULL setelah delete, bukan menghapus baris pesanan.');
+
+        $freshPayment = Pembayaran::withTrashed()->find($payment->getKey());
+        $this->assertNotNull($freshPayment, 'Pembayaran milik pengguna terhapus harus tetap ada.');
+        $this->assertSame(50000, (int) $freshPayment->jumlah_bayar);
+        $this->assertSame($order->id_pesanan, (int) $freshPayment->id_pesanan);
+        // id_user (FK ke users, nullOnDelete) menjadi NULL setelah pengguna
+        // terhapus; baris pembayaran tetap utuh.
+        $this->assertNull($freshPayment->id_user);
     }
 
     /**

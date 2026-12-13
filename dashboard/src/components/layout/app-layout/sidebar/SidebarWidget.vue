@@ -32,15 +32,15 @@ const buildVersion = __APP_BUILD_VERSION__
             v{{ settings.versiApp }}
           </dd>
         </div>
-        <div>
+        <!-- <div>
           <dt class="text-[10px] text-gray-400 dark:text-gray-500">Build</dt>
           <dd class="mt-0.5 text-sm font-semibold text-gray-800 dark:text-white/90">
             {{ buildVersion }}
           </dd>
-        </div>
+        </div> -->
       </dl>
 
-      <a
+      <!-- <a
         v-if="whatsappLink(settings.current.nomor_laundry)"
         :href="whatsappLink(settings.current.nomor_laundry) ?? '#'"
         target="_blank"
@@ -48,7 +48,7 @@ const buildVersion = __APP_BUILD_VERSION__
         class="mt-3 block truncate text-[11px] text-gray-500 hover:text-brand-500 dark:text-gray-400"
       >
         {{ settings.current.nomor_laundry }}
-      </a>
+      </a> -->
     </div>
   </div>
 </template>

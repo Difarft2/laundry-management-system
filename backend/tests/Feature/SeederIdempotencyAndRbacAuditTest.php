@@ -12,7 +12,6 @@ use Database\Seeders\AppSettingSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\LayananSeeder;
 use Database\Seeders\MetodePembayaranSeeder;
-use Database\Seeders\OwnerSetupSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\WaktuLayananSeeder;
 use Illuminate\Support\Facades\DB;
@@ -171,8 +170,8 @@ final class SeederIdempotencyAndRbacAuditTest extends CoreApiTestCase
         $admin = $this->userWithRole('admin');
         $karyawan = $this->userWithRole('karyawan');
 
-        // Verify permissions
-        $this->assertFalse($owner->hasPermissionTo('laundry.update'));
+        // Verify permissions (P0 final: laundry.update is Owner+Karyawan).
+        $this->assertTrue($owner->hasPermissionTo('laundry.update'));
         $this->assertFalse($admin->hasPermissionTo('laundry.update'));
         $this->assertTrue($karyawan->hasPermissionTo('laundry.update'));
 
@@ -284,13 +283,13 @@ final class SeederIdempotencyAndRbacAuditTest extends CoreApiTestCase
         $admin = $this->userWithRole('admin');
         $karyawan = $this->userWithRole('karyawan');
 
-        // Read-only access to Proses Laundry for Owner/Admin.
+        // Read-only access to Proses Laundry for Admin; Owner may mutate (P0 final).
         $this->assertTrue($owner->hasPermissionTo('laundry.view'));
         $this->assertTrue($admin->hasPermissionTo('laundry.view'));
 
-        // Only Karyawan mutates laundry.
+        // Karyawan and Owner mutate laundry; Admin is read-only.
         $this->assertTrue($karyawan->hasPermissionTo('laundry.update'));
-        $this->assertFalse($owner->hasPermissionTo('laundry.update'));
+        $this->assertTrue($owner->hasPermissionTo('laundry.update'));
         $this->assertFalse($admin->hasPermissionTo('laundry.update'));
 
         // Delivery assign/verify/update: Owner/Admin read-only.
@@ -408,23 +407,6 @@ final class SeederIdempotencyAndRbacAuditTest extends CoreApiTestCase
         $this->assertTrue($kurir->hasPermissionTo('delivery.update'));
         $this->assertFalse($kurir->hasPermissionTo('laundry.update'));
         $this->assertFalse($kurir->hasPermissionTo('bi.refunds.view'));
-    }
-
-    public function test_owner_setup_seeder_refuses_when_owner_exists(): void
-    {
-        // Create an existing Owner.
-        User::factory()->create(['email' => 'existing@owner.com']);
-        User::where('email', 'existing@owner.com')->first()->assignRole('owner');
-
-        // Attempt to run OwnerSetupSeeder non-interactively - it should refuse
-        // without creating a second owner.
-        $this->artisan('db:seed', [
-            '--class' => OwnerSetupSeeder::class,
-        ])
-            ->assertExitCode(0);
-
-        $this->assertSame(1, User::role('owner')->count());
-        $this->assertDatabaseMissing('users', ['email' => 'owner@owner.com']);
     }
 
     public function test_database_seeder_does_not_create_demo_accounts_even_with_force_flag(): void

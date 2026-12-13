@@ -29,140 +29,191 @@ final class UserManagementEscalationTest extends CoreApiTestCase
         ];
     }
 
-    public function test_admin_cannot_reset_owner_password(): void
+    public function test_user_management_rejects_escalation_and_cross_role_targets(): void
     {
+        // Final spec: Admin creates ALL account types; Owner only Karyawan/Kurir.
+        // Admin cannot manage Admin accounts; Owner cannot manage Admin/Owner at all.
         $admin = $this->userWithRole('admin');
         $owner = $this->userWithRole('owner');
-
-        $this->actingAs($admin, 'sanctum')
-            ->putJson('/api/v1/users/'.$owner->id.'/reset-password', $this->resetPasswordPayload())
-            ->assertForbidden();
-
-        // Password unchanged.
-        $this->assertTrue(
-            $owner->fresh()->password === $owner->password,
-            'Owner password must not have been changed by Admin.'
-        );
-    }
-
-    public function test_admin_cannot_modify_or_delete_owner_or_admin(): void
-    {
-        $admin = $this->userWithRole('admin');
-        $owner = $this->userWithRole('owner');
+        $karyawan = $this->userWithRole('karyawan');
+        $otherOwner = $this->userWithRole('owner');
         $otherAdmin = $this->userWithRole('admin');
 
-        // Cannot change owner email/role.
-        $this->actingAs($admin, 'sanctum')
-            ->putJson('/api/v1/users/'.$owner->id, [
-                'email' => 'hacked@example.com',
-                'roles' => ['karyawan'],
-            ])
-            ->assertStatus(403);
-
-        // Deleting an owner (not last) is blocked by the new owner/admin guard.
-        $this->actingAs($admin, 'sanctum')
-            ->deleteJson('/api/v1/users/'.$owner->id)
-            ->assertStatus(403);
-
-        // Cannot change another admin's role.
-        $this->actingAs($admin, 'sanctum')
-            ->putJson('/api/v1/users/'.$otherAdmin->id, [
-                'roles' => ['karyawan'],
-            ])
-            ->assertStatus(403);
-
-        // Cannot disable another admin (last active admin guard).
-        $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/users/'.$otherAdmin->id.'/status', ['status' => 'pending'])
-            ->assertStatus(403);
-
-        $this->assertSame('admin', $otherAdmin->fresh()->getRoleNames()->first());
-        $this->assertSame('active', $otherAdmin->fresh()->status);
-    }
-
-    public function test_admin_cannot_assign_owner_or_admin_roles(): void
-    {
-        $admin = $this->userWithRole('admin');
-        $karyawan = $this->userWithRole('karyawan');
-
-        // Admin cannot create an admin.
-        $this->actingAs($admin, 'sanctum')
+        // Owner CANNOT create an Owner account via API.
+        $this->actingAs($owner, 'sanctum')
             ->postJson('/api/v1/users', [
-                'name' => 'New Admin',
-                'email' => 'new.admin@example.com',
+                'name' => 'New Owner',
+                'email' => 'owner.example.com@example.com',
                 'password' => 'Password123!',
                 'password_confirmation' => 'Password123!',
-                'roles' => ['admin'],
+                'roles' => ['owner'],
             ])
             ->assertForbidden();
+        $this->assertDatabaseMissing('users', ['email' => 'owner.example.com@example.com']);
 
-        // Admin cannot assign admin to existing user.
+        // Owner CANNOT demote/remove/deactivate/reset an Owner account.
+        $this->actingAs($owner, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$otherOwner->id.'/roles/owner')
+            ->assertForbidden();
+        $this->assertContains('owner', $otherOwner->fresh()->getRoleNames());
+
+        $this->actingAs($owner, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$otherOwner->id)
+            ->assertForbidden();
+        $this->assertNotNull(User::find($otherOwner->id));
+
+        // Owner CANNOT delete an Admin account.
+        $this->actingAs($owner, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$otherAdmin->id)
+            ->assertForbidden();
+        $this->assertNotNull(User::find($otherAdmin->id));
+
+        $this->actingAs($owner, 'sanctum')
+            ->patchJson('/api/v1/users/'.$otherOwner->id.'/status', ['status' => 'pending'])
+            ->assertForbidden();
+        $this->assertSame('active', $otherOwner->fresh()->status);
+
+        $this->actingAs($owner, 'sanctum')
+            ->putJson('/api/v1/users/'.$otherOwner->id.'/reset-password', $this->resetPasswordPayload())
+            ->assertForbidden();
+
+        // Owner CANNOT assign Admin/Owner role to a Karyawan.
+        $this->actingAs($owner, 'sanctum')
+            ->postJson('/api/v1/users/'.$karyawan->id.'/roles', ['roles' => ['admin']])
+            ->assertForbidden();
+        $this->assertSame('karyawan', $karyawan->fresh()->getRoleNames()->first());
+
+        // Owner CANNOT grant Owner to themselves (self-privilege).
+        $this->actingAs($owner, 'sanctum')
+            ->postJson('/api/v1/users/'.$owner->id.'/roles', ['roles' => ['owner']])
+            ->assertForbidden();
+
+        // Admin CANNOT manage another Admin account (no role downgrade/delete/disable/reset).
+        $this->actingAs($admin, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$otherAdmin->id.'/roles/admin')
+            ->assertForbidden();
+        $this->assertContains('admin', $otherAdmin->fresh()->getRoleNames());
+
+        $this->actingAs($admin, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$otherAdmin->id)
+            ->assertForbidden();
+        $this->assertNotNull(User::find($otherAdmin->id));
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson('/api/v1/users/'.$otherAdmin->id.'/status', ['status' => 'pending'])
+            ->assertForbidden();
+        $this->assertSame('active', $otherAdmin->fresh()->status);
+
+        $this->actingAs($admin, 'sanctum')
+            ->putJson('/api/v1/users/'.$otherAdmin->id.'/reset-password', $this->resetPasswordPayload())
+            ->assertForbidden();
+
+        // Admin CAN assign Owner role (creation path allowed by blueprint).
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/v1/users', [
+                'name' => 'New Owner',
+                'email' => 'new.owner@example.com',
+                'password' => 'Password123!',
+                'password_confirmation' => 'Password123!',
+                'roles' => ['owner'],
+            ])
+            ->assertStatus(201);
+        $this->assertTrue(
+            User::where('email', 'new.owner@example.com')->first()->hasRole('owner')
+        );
+
+        // Nobody may change their own role via update().
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/v1/users/'.$admin->id.'/roles', ['roles' => ['admin', 'owner']])
+            ->assertForbidden();
+        $this->assertSame(['admin'], $admin->fresh()->getRoleNames()->all());
+
+        // Admin CAN modify a Karyawan.
         $this->actingAs($admin, 'sanctum')
             ->putJson('/api/v1/users/'.$karyawan->id, [
-                'roles' => ['admin'],
+                'email' => 'karyawan.updated@example.com',
             ])
-            ->assertForbidden();
-
-        $this->assertSame('karyawan', $karyawan->fresh()->getRoleNames()->first());
+            ->assertOk();
     }
 
-    public function test_owner_can_assign_admin_role(): void
+    public function test_owner_can_delete_karyawan_and_kurir(): void
     {
         $owner = $this->userWithRole('owner');
         $karyawan = $this->userWithRole('karyawan');
+        $kurir = $this->userWithRole('kurir');
 
+        // Owner CAN delete Karyawan account.
         $this->actingAs($owner, 'sanctum')
-            ->putJson('/api/v1/users/'.$karyawan->id, [
-                'roles' => ['admin'],
-            ])
+            ->deleteJson('/api/v1/users/'.$karyawan->id)
             ->assertOk();
+        $this->assertDatabaseMissing('users', ['id' => $karyawan->id]);
 
-        $this->assertContains('admin', $karyawan->fresh()->getRoleNames());
-    }
-
-    public function test_user_cannot_change_own_role(): void
-    {
-        $admin = $this->userWithRole('admin');
-
-        // Admin tries to grant themselves owner/admin roles via their own update.
-        $this->actingAs($admin, 'sanctum')
-            ->putJson('/api/v1/users/'.$admin->id, [
-                'roles' => ['admin', 'owner'],
-            ])
-            ->assertForbidden();
-
-        $this->assertSame(['admin'], $admin->fresh()->getRoleNames()->all());
-    }
-
-    public function test_owner_cannot_remove_last_active_owner(): void
-    {
-        // Single owner account.
-        $owner = $this->userWithRole('owner');
-        $other = $this->userWithRole('karyawan');
-
-        // Only one owner exists; attempting to change the owner's role/block is blocked.
-        $this->actingAs($other, 'sanctum')
-            ->putJson('/api/v1/users/'.$owner->id, [
-                'roles' => ['karyawan'],
-            ])
-            ->assertForbidden();
-
-        $this->assertContains('owner', $owner->fresh()->getRoleNames());
-    }
-
-    public function test_owner_cannot_deactivate_last_active_admin(): void
-    {
-        // Single active admin.
-        $admin = $this->userWithRole('admin');
-        $owner = $this->userWithRole('owner');
-
-        // Other actor attempts to deactivate the last active admin.
-        // Owner may deactivate admins, but the last-active-admin guard blocks it (422).
+        // Owner CAN delete Kurir account.
         $this->actingAs($owner, 'sanctum')
-            ->patchJson('/api/v1/users/'.$admin->id.'/status', ['status' => 'pending'])
-            ->assertStatus(422);
+            ->deleteJson('/api/v1/users/'.$kurir->id)
+            ->assertOk();
+        $this->assertDatabaseMissing('users', ['id' => $kurir->id]);
+    }
 
-        $this->assertSame('active', $admin->fresh()->status);
+    public function test_admin_can_delete_owner_karyawan_and_kurir(): void
+    {
+        $admin = $this->userWithRole('admin');
+        // Minimal 2 owner aktif agar delete tidak terblokir last-owner guard.
+        $owner = $this->userWithRole('owner');
+        $this->userWithRole('owner');
+        $karyawan = $this->userWithRole('karyawan');
+        $kurir = $this->userWithRole('kurir');
+
+        // Admin CAN delete Owner account (not last owner guard).
+        $this->actingAs($admin, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$owner->id)
+            ->assertOk();
+        $this->assertDatabaseMissing('users', ['id' => $owner->id]);
+
+        // Admin CAN delete Karyawan account.
+        $this->actingAs($admin, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$karyawan->id)
+            ->assertOk();
+        $this->assertDatabaseMissing('users', ['id' => $karyawan->id]);
+
+        // Admin CAN delete Kurir account.
+        $this->actingAs($admin, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$kurir->id)
+            ->assertOk();
+        $this->assertDatabaseMissing('users', ['id' => $kurir->id]);
+    }
+
+    public function test_user_cannot_delete_self(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $owner = $this->userWithRole('owner');
+
+        // Admin cannot delete themselves.
+        $this->actingAs($admin, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$admin->id)
+            ->assertUnprocessable();
+
+        // Owner cannot delete themselves.
+        $this->actingAs($owner, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$owner->id)
+            ->assertUnprocessable();
+    }
+
+    public function test_karyawan_and_kurir_cannot_delete_anyone(): void
+    {
+        $karyawan = $this->userWithRole('karyawan');
+        $kurir = $this->userWithRole('kurir');
+        $owner = $this->userWithRole('owner');
+
+        // Karyawan cannot delete Owner.
+        $this->actingAs($karyawan, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$owner->id)
+            ->assertForbidden();
+
+        // Kurir cannot delete Karyawan.
+        $this->actingAs($kurir, 'sanctum')
+            ->deleteJson('/api/v1/users/'.$karyawan->id)
+            ->assertForbidden();
     }
 
     public function test_karyawan_cannot_access_user_management_endpoints(): void
@@ -236,40 +287,41 @@ final class UserManagementEscalationTest extends CoreApiTestCase
         $karyawan = $this->userWithRole('karyawan');
 
         $this->actingAs($owner, 'sanctum')
-            ->putJson('/api/v1/users/'.$karyawan->id, [
+            ->postJson('/api/v1/users/'.$karyawan->id.'/roles', [
                 'roles' => ['kurir'],
             ])
             ->assertOk();
 
         $this->assertDatabaseHas('bi_audit_trails', [
             'entity_type' => 'user',
-            'action' => 'update',
+            'action' => 'add_roles',
         ]);
         $this->assertDatabaseHas('bi_audit_trails', [
             'entity_id' => $karyawan->id,
         ]);
+
+        // Karyawan sekarang multi-role (karyawan + kurir) dan keduanya tetap ada.
+        $this->assertSame(['karyawan', 'kurir'], $karyawan->fresh()->getRoleNames()->all());
     }
 
-    public function test_audit_trail_records_role_permission_change(): void
+    public function test_audit_trail_records_user_permission_change(): void
     {
         $owner = $this->userWithRole('owner');
         $karyawan = $this->userWithRole('karyawan');
 
+        // Owner manages Karyawan permissions via the user-level override endpoint
+        // (roles.manage/role-permission is Admin-only per final blueprint).
         $this->actingAs($owner, 'sanctum')
-            ->putJson('/api/v1/role-permission/karyawan', [
-                'permissions' => [
-                    ['name' => 'reports.view', 'status' => 'GRANT'],
-                ],
+            ->putJson('/api/v1/user-permission/'.$karyawan->id, [
+                'permission_name' => 'reports.view',
+                'status' => 'GRANT',
             ])
             ->assertOk();
 
-        // The audit row references the *role* being modified, not the user id.
-        $role = \Spatie\Permission\Models\Role::findByName('karyawan', 'web');
-
-        $this->assertDatabaseHas('bi_audit_trails', [
-            'entity_type' => 'role',
-            'action' => 'update_permissions',
-            'entity_id' => $role->id,
+        $this->assertDatabaseHas('user_permission_overrides', [
+            'user_id' => $karyawan->id,
+            'permission_name' => 'reports.view',
+            'status' => 'GRANT',
         ]);
     }
 }

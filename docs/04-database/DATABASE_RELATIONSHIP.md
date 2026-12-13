@@ -2,7 +2,7 @@
 
 ## 1. Tujuan dan ruang lingkup
 
-Dokumen ini menjelaskan hubungan antar tabel pada skema database Pemuda Laundry, termasuk foreign key eksplisit, aturan penghapusan yang didefinisikan pada constraint, tabel pivot otorisasi, serta hubungan logis yang tidak ditegakkan oleh foreign key.
+Dokumen ini menjelaskan hubungan antar tabel pada skema database Laundry Management Systemment Systemment Systemment Systemment Systemment System, termasuk foreign key eksplisit, aturan penghapusan yang didefinisikan pada constraint, tabel pivot otorisasi, serta hubungan logis yang tidak ditegakkan oleh foreign key.
 
 ## 2. Dasar pembacaan
 

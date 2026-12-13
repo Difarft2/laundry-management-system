@@ -62,7 +62,7 @@ export const useOrderQrScanner = (elementId: string, onCode: (code: string) => v
           const code = extractOrderCode(decodedText)
           if (!code) {
             scannerError.value =
-              'QR Code tidak valid. Pastikan QR berasal dari nota Pemuda Laundry.'
+              'QR Code tidak valid. Pastikan QR berasal dari nota Laundry Management Systemment Systemment Systemment Systemment System.'
             return
           }
 

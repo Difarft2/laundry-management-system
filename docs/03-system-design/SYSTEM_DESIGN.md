@@ -1,5 +1,5 @@
 # SYSTEM DESIGN
-## Sistem Manajemen Operasional dan Keuangan Pemuda Laundry
+## Sistem Manajemen Operasional dan Keuangan Laundry Management System
 
 **Versi:** 0.1
 **Status:** Draf Awal
@@ -11,7 +11,7 @@
 
 ### 1.1 Tujuan Dokumen
 
-Dokumen System Design menjelaskan rancangan teknis Sistem Manajemen Operasional dan Keuangan Pemuda Laundry.
+Dokumen System Design menjelaskan rancangan teknis Sistem Manajemen Operasional dan Keuangan Laundry Management System.
 
 Dokumen ini menjadi acuan untuk memahami:
 - Arsitektur aplikasi.
@@ -36,7 +36,7 @@ System Design mencakup rancangan teknis untuk:
 
 ### 1.3 Hubungan dengan Dokumen Lain
 
-Dokumen ini menggunakan PRD Pemuda Laundry sebagai acuan kebutuhan sistem.
+Dokumen ini menggunakan PRD Laundry Management System sebagai acuan kebutuhan sistem.
 
 | Dokumen | Fungsi |
 |---|---|

@@ -1,7 +1,7 @@
 const ORDER_CODE_PATTERN = /[A-Z]{2,}-[A-Z0-9-]+/i
 
 /**
- * QR pada nota Pemuda Laundry berisi Nomor Nota mentah (contoh:
+ * QR pada nota Laundry Management Systemment Systemment System berisi Nomor Nota mentah (contoh:
  * ORD-20261130-K8MECWRD), bukan ID internal. Fungsi ini juga menerima teks
  * yang memuat Nomor Nota (misalnya URL) agar hasil scan tetap konsisten
  * dengan input manual. Mengembalikan string kosong bila tidak ada Nomor Nota.
