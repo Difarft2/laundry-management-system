@@ -41,7 +41,7 @@ const openInvoice = (order: OrderItem): void => {
 const customerWaLink = (order: OrderItem): string | null =>
   whatsappLink(
     order.phone,
-    `Halo, saya dari Pemuda Laundry. Saya ingin mengonfirmasi pesanan ${order.invoice} Anda.`
+    `Halo, saya dari Laundry Management Systemment Systemment Systemment Systemment Systemment Systemment Systemment System. Saya ingin mengonfirmasi pesanan ${order.invoice} Anda.`
   )
 
 const printReceipt = async (order: OrderItem): Promise<void> => {

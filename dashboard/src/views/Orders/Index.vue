@@ -238,7 +238,7 @@ const openPayment = (order: Order) => {
 const customerWaLink = (order: Order): string | null =>
   whatsappLink(
     order.pelanggan?.no_hp,
-    `Halo, saya dari Pemuda Laundry. Saya ingin mengonfirmasi pesanan ${order.kode_pesanan} Anda.`
+    `Halo, saya dari Laundry Management Systemment System. Saya ingin mengonfirmasi pesanan ${order.kode_pesanan} Anda.`
   )
 
 const contactCustomer = (order: Order): void => {

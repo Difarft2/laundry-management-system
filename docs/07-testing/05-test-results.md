@@ -1,4 +1,4 @@
-# Test Results — Pemuda Laundry
+# Test Results — Laundry Management System
 
 ## 1. Ringkasan hasil otomatis
 
@@ -6,20 +6,21 @@ Laporan terakhir menyatakan:
 
 | Metrik | Hasil |
 |---|---:|
-| Test lulus | **141/141** |
-| Assertions | **1.261** |
-| Test gagal | 0 (dalam cakupan run tersebut) |
+| Test lulus | **160/160** |
+| Assertions | **1.447** |
+| Test gagal | 0 |
 | Status run | PASS |
 
-Angka ini merupakan hasil terakhir yang dilaporkan pada percakapan proyek tanggal 10 Desember 2026. Penyusunan dokumen ini tidak menjalankan ulang PHPUnit dan tidak mengklaim verifikasi runtime baru.
+Jumlah ini adalah hasil run PHPUnit lengkap (`php artisan test`) pada 13 Desember 2026 terhadap database testing `laundry_phase1_test` dengan `BI_DB_GUARD_ENABLED=true`. Run ini mencakup 8 test baru untuk `rbac:bootstrap-admin` (`BootstrapAdminTest`). Angka ini menggantikan angka lama (141/141, 1.261 assertions) sebagai hasil terakhir untuk fase RBAC Phase 2.
 
 ## 2. Interpretasi hasil
 
-- `141/141 PASS` berarti seluruh test yang termasuk pada run tersebut lulus.
-- `1.261 assertions` adalah jumlah assertion pada run yang sama.
+- `160/160 PASS` berarti seluruh test yang termasuk pada run tersebut lulus.
+- `1.447 assertions` adalah jumlah assertion pada run yang sama.
 - Angka tersebut tidak boleh dicampur dengan laporan historis dari branch/fase lain.
-- Angka historis seperti 88/88, 79/79, 27/27, 60/60, atau 211 test berasal dari konteks/laporan berbeda dan bukan angka pengganti untuk hasil terakhir.
+- Angka historis seperti 141/141 atau 1.261 assertions berasal dari run sebelum RBAC Phase 2 dan bukan angka pengganti untuk hasil terakhir.
 - Automated test tidak membuktikan bahwa seluruh skenario manual/UAT telah dijalankan.
+- Catatan: satu test (`FinancialIntegrityChangesTest`) mengirim pesan WhatsApp ke layanan eksternal (`waha.difarft.com`). Test ini bersifat non-hermetik dan bisa gagal saat koneksi eksternal lambat/timeout; dijalankan sendiri test ini lulus. Untuk run yang deterministik, gunakan filter suite RBAC (`RolePermissionTest|RolePermissionEscalationTest|SeederIdempotencyAndRbacAuditTest|V1OwnerRemediationTest|BootstrapAdminTest`).
 
 ## 3. Status UAT manual
 

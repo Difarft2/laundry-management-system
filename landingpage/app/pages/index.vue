@@ -1,163 +1,272 @@
 <script setup lang="ts">
-const WA_NUMBER = '6281217931918'
-const WA_LINK = `https://wa.me/${WA_NUMBER}`
-const ADDRESS = 'Jl. Pemuda Timur No.8-2, Ngrowo, Kec. Bojonegoro, Kabupaten Bojonegoro, Jawa Timur 62119'
-const MAP_EMBED = 'https://www.google.com/maps?q=Pemuda+laundry+Bojonegoro&output=embed'
+const DEFAULT_NAMA = "Laundry Management System";
+const DEFAULT_NOMOR = "081217931918";
+
+interface SettingsResponse {
+  nama_app: string;
+  nomor_laundry: string;
+  alamat: string;
+  google_maps_url: string;
+  latitude: number | string | null;
+  longitude: number | string | null;
+}
+
+const { data: pengaturan } = await useFetch<SettingsResponse>("/api/settings", {
+  default: () => ({
+    nama_app: "",
+    nomor_laundry: "",
+    alamat: "",
+    google_maps_url: "",
+    latitude: null,
+    longitude: null,
+  }),
+});
+
+const namaLaundry = computed(
+  () => pengaturan.value?.nama_app?.trim() || DEFAULT_NAMA,
+);
+
+const nomorLaundry = computed(
+  () => pengaturan.value?.nomor_laundry?.trim() || DEFAULT_NOMOR,
+);
+
+const alamatLaundry = computed(() => pengaturan.value?.alamat?.trim() || "");
+
+const waNumber = computed(() => {
+  const digits = nomorLaundry.value.replace(/\D+/g, "");
+  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
+  if (digits.startsWith("62")) return digits;
+  return digits ? `62${digits}` : "";
+});
+
+const WA_LINK = computed(() =>
+  waNumber.value ? `https://wa.me/${waNumber.value}` : "#",
+);
+
+const googleMapsUrl = computed(
+  () => pengaturan.value?.google_maps_url?.trim() || "",
+);
+
+const MAP_EMBED = computed(() => {
+  const rawLatitude = pengaturan.value?.latitude;
+  const rawLongitude = pengaturan.value?.longitude;
+
+  if (rawLatitude == null || rawLongitude == null) return "";
+
+  const latitude = Number(rawLatitude);
+  const longitude = Number(rawLongitude);
+
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return "";
+  }
+
+  return `https://www.google.com/maps?q=${latitude},${longitude}&output=embed`;
+});
+
+const hasLocationInfo = computed(() =>
+  Boolean(alamatLaundry.value || googleMapsUrl.value || MAP_EMBED.value),
+);
+
+useHead({
+  title: () => `${namaLaundry.value}`,
+});
 
 const navItems = [
-  { label: 'Home', href: '#home' },
-  { label: 'Tentang', href: '#tentang' },
-  { label: 'Harga', href: '#harga' },
-  { label: 'FAQ', href: '#faq' },
-  { label: 'Kontak', href: '#kontak' },
-]
+  { label: "Home", href: "#home" },
+  { label: "Tentang", href: "#tentang" },
+  { label: "Harga", href: "#harga" },
+  { label: "FAQ", href: "#faq" },
+  { label: "Kontak", href: "#kontak" },
+];
 
-const menuOpen = ref(false)
+const menuOpen = ref(false);
 
 const heroItems = [
-  { title: 'Cuci Setrika', meta: 'Regular & Express', price: 'Mulai 7K Per Kilo' },
-  { title: 'Express 4 Jam', meta: 'Cepat & Bersih', price: '15K' },
-  { title: 'Bedcover', meta: 'Bersih & Wangi', price: '15K+', cyan: true },
-  { title: 'Boneka', meta: 'Semua ukuran', price: '10K+' },
-  { title: 'Jas', meta: 'Bersih & Wangi', price: '20K Per Jas' },
-]
+  {
+    title: "Cuci Setrika",
+    meta: "Regular & Express",
+    price: "Mulai 7K Per Kilo",
+  },
+  { title: "Express 4 Jam", meta: "Cepat & Bersih", price: "15K" },
+  { title: "Bedcover", meta: "Bersih & Wangi", price: "15K+", cyan: true },
+  { title: "Boneka", meta: "Semua ukuran", price: "10K+" },
+  { title: "Jas", meta: "Bersih & Wangi", price: "20K Per Jas" },
+];
 
 const aboutStats = [
-  { value: '1 Hari dan 4 Jam', label: 'Layanan Express' },
-  { value: 'Fresh', label: 'Pewangi Premium', cyan: true },
-]
+  { value: "1 Hari dan 4 Jam", label: "Layanan Express" },
+  { value: "Fresh", label: "Pewangi Premium", cyan: true },
+];
 
 const aboutPanel = [
-  { title: 'Bersih', text: 'Pencucian higienis dan rapi.' },
-  { title: 'Cepat', text: 'Tersedia layanan express 1 hari, reguler 2–3 hari, dan express 4 jam.' },
-  { title: 'Wangi', text: 'Menggunakan pewangi premium.' },
-]
+  { title: "Bersih", text: "Pencucian higienis dan rapi." },
+  {
+    title: "Cepat",
+    text: "Tersedia layanan express 1 hari, reguler 2–3 hari, dan express 4 jam.",
+  },
+  { title: "Wangi", text: "Menggunakan pewangi premium." },
+];
 
 const priceGroups = [
   {
-    title: 'Cuci Setrika',
+    title: "Cuci Setrika",
     rows: [
-      { name: 'Regular', meta: '2–3 Hari • Min. 2 Kg', value: '7K/kg' },
-      { name: 'Express', meta: '1 Hari • Min. 2 Kg', value: '9K/kg', accent: true },
+      { name: "Regular", meta: "2–3 Hari • Min. 2 Kg", value: "7K/kg" },
+      {
+        name: "Express",
+        meta: "1 Hari • Min. 2 Kg",
+        value: "9K/kg",
+        accent: true,
+      },
     ],
   },
   {
-    title: 'Cuci Kering',
+    title: "Cuci Kering",
     rows: [
-      { name: 'Regular', meta: '2–3 Hari • Min. 2 Kg', value: '5K/kg' },
-      { name: 'Express', meta: '1 Hari • Min. 2 Kg', value: '7K/kg', accent: true },
+      { name: "Regular", meta: "2–3 Hari • Min. 2 Kg", value: "5K/kg" },
+      {
+        name: "Express",
+        meta: "1 Hari • Min. 2 Kg",
+        value: "7K/kg",
+        accent: true,
+      },
     ],
-    note: 'Cocok untuk pakaian harian dan kebutuhan cepat.',
+    note: "Cocok untuk pakaian harian dan kebutuhan cepat.",
   },
   {
-    title: 'Express 4 Jam',
-    rows: [{ name: '4 Jam', value: '15K/Kg', plain: true }],
+    title: "Express 4 Jam",
+    rows: [{ name: "4 Jam", value: "15K/Kg", plain: true }],
   },
   {
-    title: 'Cuci Basah',
-    rows: [{ name: 'Cuci Basah', meta: 'Min. 5 Kg', value: '2K/kg', accent: true }],
-    note: 'Cocok untuk pakaian harian tanpa setrika.',
-  },
-  {
-    title: 'Setrika',
+    title: "Cuci Basah",
     rows: [
-      { name: 'Regular', meta: '1–3 Hari • Min. 2 Kg', value: '6K/kg' },
-      { name: 'Express', meta: '1 Hari • Min. 2 Kg', value: '8K/kg', accent: true },
+      { name: "Cuci Basah", meta: "Min. 5 Kg", value: "2K/kg", accent: true },
     ],
-    note: 'Hasil rapi, wangi dan siap dipakai.',
+    note: "Cocok untuk pakaian harian tanpa setrika.",
   },
   {
-    title: 'Kering',
-    rows: [{ name: 'Pengeringan', meta: 'Min. 5 Kg', value: '3K/kg', accent: true }],
-    note: 'Khusus pakaian basah dari pelanggan untuk proses pengeringan saja.',
-  },
-  {
-    title: 'Bedcover',
+    title: "Setrika",
     rows: [
-      { name: 'Tebal', value: '25K', plain: true },
-      { name: 'Tipis 1', value: '20K', plain: true },
-      { name: 'Tipis 2', value: '15K', plain: true },
+      { name: "Regular", meta: "1–3 Hari • Min. 2 Kg", value: "6K/kg" },
+      {
+        name: "Express",
+        meta: "1 Hari • Min. 2 Kg",
+        value: "8K/kg",
+        accent: true,
+      },
     ],
+    note: "Hasil rapi, wangi dan siap dipakai.",
   },
   {
-    title: 'Boneka',
+    title: "Kering",
     rows: [
-      { name: 'Besar', value: '25K', plain: true },
-      { name: 'Sedang', value: '20K', plain: true },
-      { name: 'Kecil', value: '10K', plain: true },
+      { name: "Pengeringan", meta: "Min. 5 Kg", value: "3K/kg", accent: true },
+    ],
+    note: "Khusus pakaian basah dari pelanggan untuk proses pengeringan saja.",
+  },
+  {
+    title: "Bedcover",
+    rows: [
+      { name: "Tebal", value: "25K", plain: true },
+      { name: "Tipis 1", value: "20K", plain: true },
+      { name: "Tipis 2", value: "15K", plain: true },
     ],
   },
   {
-    title: 'Jas',
-    rows: [{ name: 'Cuci Jas', meta: 'Per Satuan', value: '20K', accent: true }],
-    note: 'Cocok untuk jas kerja, jas formal dan kebutuhan acara.',
+    title: "Boneka",
+    rows: [
+      { name: "Besar", value: "25K", plain: true },
+      { name: "Sedang", value: "20K", plain: true },
+      { name: "Kecil", value: "10K", plain: true },
+    ],
   },
-]
+  {
+    title: "Jas",
+    rows: [
+      { name: "Cuci Jas", meta: "Per Satuan", value: "20K", accent: true },
+    ],
+    note: "Cocok untuk jas kerja, jas formal dan kebutuhan acara.",
+  },
+];
 
 const faqItems = [
   {
-    question: 'Apakah tersedia laundry express?',
-    answer: 'Ya, tersedia layanan express dengan pengerjaan 1 hari dan 4 jam.',
+    question: "Apakah tersedia laundry express?",
+    answer: "Ya, tersedia layanan express dengan pengerjaan 1 hari dan 4 jam.",
   },
   {
-    question: 'Apakah bisa antar jemput?',
-    answer: 'Bisa, untuk area tertentu di Bojonegoro.',
+    question: "Apakah tersedia layanan antar jemput?",
+    answer:
+      "Ya, kami menyediakan layanan antar jemput untuk area jangkauan sekitar outlet. Silakan pesan melalui tombol Pesan Kurir Antar atau hubungi WhatsApp kami.",
   },
   {
-    question: 'Apakah menerima laundry bedcover?',
-    answer: 'Ya, kami menerima bedcover berbagai ukuran.',
+    question: "Apakah menerima laundry bedcover?",
+    answer: "Ya, kami menerima bedcover berbagai ukuran.",
   },
   {
-    question: 'Buka setiap hari?',
-    answer: 'Ya kami buka setiap hari dan libur pada tanggal merah selain Minggu.',
+    question: "Buka setiap hari?",
+    answer:
+      "Ya, kami buka setiap hari dan libur pada tanggal merah selain Minggu.",
   },
   {
-    question: 'Area layanan dimana saja?',
-    answer: 'Kami melayani area Bojonegoro.',
+    question: "Bagaimana cara memesan layanan?",
+    answer:
+      "Anda dapat datang langsung ke lokasi kami, menghubungi via WhatsApp, atau mengajukan penjemputan kurir langsung dari halaman ini.",
   },
-]
+];
 
-const openHours = 'Buka setiap hari dan libur pada tanggal merah selain Minggu'
+const openHours = "Buka setiap hari dan libur pada tanggal merah selain Minggu";
 
-const deliveryForm = reactive({ nama: '', telepon: '', alamat: '' })
-const deliveryOpen = ref(false)
-const deliverySubmitting = ref(false)
-const deliveryError = ref<string | null>(null)
-const deliverySuccess = ref<string | null>(null)
+const deliveryForm = reactive({ nama: "", telepon: "", alamat: "" });
+const deliveryOpen = ref(false);
+const deliverySubmitting = ref(false);
+const deliveryError = ref<string | null>(null);
+const deliverySuccess = ref<string | null>(null);
 
 const openDeliveryForm = () => {
-  deliveryError.value = null
-  deliverySuccess.value = null
-  deliveryOpen.value = true
-}
+  deliveryError.value = null;
+  deliverySuccess.value = null;
+  deliveryOpen.value = true;
+};
 
 const closeDeliveryForm = () => {
-  if (deliverySubmitting.value) return
-  deliveryOpen.value = false
-}
+  if (deliverySubmitting.value) return;
+  deliveryOpen.value = false;
+};
 
 const submitDeliveryForm = async () => {
-  deliveryError.value = null
-  deliverySuccess.value = null
-  deliverySubmitting.value = true
+  deliveryError.value = null;
+  deliverySuccess.value = null;
+  deliverySubmitting.value = true;
 
   try {
-    const response = await $fetch<{ message: string }>('/api/delivery-requests', {
-      method: 'POST',
-      body: { ...deliveryForm },
-    })
+    const response = await $fetch<{ message: string }>(
+      "/api/delivery-requests",
+      {
+        method: "POST",
+        body: { ...deliveryForm },
+      },
+    );
 
-    deliverySuccess.value = response.message
-    deliveryForm.nama = ''
-    deliveryForm.telepon = ''
-    deliveryForm.alamat = ''
+    deliverySuccess.value = response.message;
+    deliveryForm.nama = "";
+    deliveryForm.telepon = "";
+    deliveryForm.alamat = "";
   } catch (error: unknown) {
-    const failure = error as { statusMessage?: string }
-    deliveryError.value = failure.statusMessage ?? 'Permintaan gagal dikirim. Silakan coba lagi.'
+    const failure = error as { statusMessage?: string };
+    deliveryError.value =
+      failure.statusMessage ?? "Permintaan gagal dikirim. Silakan coba lagi.";
   } finally {
-    deliverySubmitting.value = false
+    deliverySubmitting.value = false;
   }
-}
+};
 </script>
 
 <template>
@@ -165,16 +274,20 @@ const submitDeliveryForm = async () => {
     <header class="site-header">
       <div class="site-header__inner">
         <a href="#home" class="brand">
-          <h1 class="brand__title">Pemuda Laundry</h1>
+          <h1 class="brand__title">{{ namaLaundry }}</h1>
           <p class="brand__tagline">Bersih • Cepat • Wangi</p>
         </a>
 
         <nav class="site-nav" aria-label="Navigasi utama">
-          <a v-for="item in navItems" :key="item.href" :href="item.href">{{ item.label }}</a>
+          <a v-for="item in navItems" :key="item.href" :href="item.href">{{
+            item.label
+          }}</a>
         </nav>
 
         <div class="header-actions">
-          <a :href="WA_LINK" target="_blank" rel="noopener" class="btn-wa">WhatsApp</a>
+          <a :href="WA_LINK" target="_blank" rel="noopener" class="btn-wa"
+            >WhatsApp</a
+          >
           <button
             type="button"
             class="menu-toggle"
@@ -203,29 +316,51 @@ const submitDeliveryForm = async () => {
         </div>
       </div>
 
-      <nav v-if="menuOpen" id="mobile-nav" class="mobile-nav" aria-label="Navigasi seluler">
-        <a v-for="item in navItems" :key="item.href" :href="item.href" @click="menuOpen = false">
+      <nav
+        v-if="menuOpen"
+        id="mobile-nav"
+        class="mobile-nav"
+        aria-label="Navigasi seluler"
+      >
+        <a
+          v-for="item in navItems"
+          :key="item.href"
+          :href="item.href"
+          @click="menuOpen = false"
+        >
           {{ item.label }}
         </a>
-        <a :href="WA_LINK" target="_blank" rel="noopener" class="btn-wa">WhatsApp</a>
+        <a :href="WA_LINK" target="_blank" rel="noopener" class="btn-wa"
+          >WhatsApp</a
+        >
       </nav>
     </header>
 
     <section id="home" class="hero">
       <div class="container hero__grid">
         <div class="hero__content">
-          <p class="hero__badge">Pemuda Laundry Bojonegoro</p>
+          <p class="hero__badge">{{ namaLaundry }}</p>
           <h1 class="hero__title">Bersih, Cepat &amp; Wangi</h1>
           <p class="hero__text">
-            Melayani laundry kiloan, express, setrika, bedcover, jas dan boneka dengan pelayanan
-            cepat, bersih dan wangi untuk mahasiswa, keluarga, kos, kantor hingga hotel.
+            Melayani laundry kiloan, express, setrika, bedcover, jas dan boneka
+            dengan pelayanan cepat, bersih dan wangi untuk mahasiswa, keluarga,
+            kos, kantor hingga hotel.
           </p>
           <div class="hero__actions">
-            <a :href="WA_LINK" target="_blank" rel="noopener" class="btn btn-primary">
+            <a
+              :href="WA_LINK"
+              target="_blank"
+              rel="noopener"
+              class="btn btn-primary"
+            >
               Order Sekarang
             </a>
             <a href="#harga" class="btn btn-ghost">Lihat Harga</a>
-            <button type="button" class="btn btn-outline-light" @click="openDeliveryForm">
+            <button
+              type="button"
+              class="btn btn-outline-light"
+              @click="openDeliveryForm"
+            >
               Pesan Kurir Antar
             </button>
           </div>
@@ -257,12 +392,13 @@ const submitDeliveryForm = async () => {
           <p class="eyebrow">Tentang Kami</p>
           <h2 class="section-title">Laundry untuk Semua Kebutuhan</h2>
           <p>
-            Pemuda Laundry hadir untuk membantu kebutuhan laundry masyarakat Bojonegoro dengan
-            layanan yang bersih, cepat, dan wangi.
+            {{ namaLaundry }} hadir untuk membantu kebutuhan laundry harian
+            Anda dengan layanan yang bersih, cepat, dan wangi.
           </p>
           <p>
-            Kami melayani mahasiswa, anak kos, keluarga, kantor, hingga pelanggan umum dengan
-            pilihan layanan yang praktis dan harga terjangkau.
+            Kami melayani mahasiswa, anak kos, keluarga, kantor, hingga
+            pelanggan umum dengan pilihan layanan yang praktis dan harga
+            terjangkau.
           </p>
           <div class="about__stats">
             <div
@@ -279,7 +415,11 @@ const submitDeliveryForm = async () => {
 
         <div class="about__panel-wrap">
           <div class="about__panel">
-            <div v-for="card in aboutPanel" :key="card.title" class="about__panel-card">
+            <div
+              v-for="card in aboutPanel"
+              :key="card.title"
+              class="about__panel-card"
+            >
               <h3>{{ card.title }}</h3>
               <p>{{ card.text }}</p>
             </div>
@@ -297,7 +437,11 @@ const submitDeliveryForm = async () => {
         </div>
 
         <div class="price__grid">
-          <article v-for="group in priceGroups" :key="group.title" class="price-card">
+          <article
+            v-for="group in priceGroups"
+            :key="group.title"
+            class="price-card"
+          >
             <h3>{{ group.title }}</h3>
             <div
               v-for="row in group.rows"
@@ -309,7 +453,10 @@ const submitDeliveryForm = async () => {
                 <p class="price-row__name">{{ row.name }}</p>
                 <p v-if="row.meta" class="price-row__meta">{{ row.meta }}</p>
               </div>
-              <span class="price-row__value" :class="{ 'price-row__value--accent': row.accent }">
+              <span
+                class="price-row__value"
+                :class="{ 'price-row__value--accent': row.accent }"
+              >
                 {{ row.value }}
               </span>
             </div>
@@ -336,17 +483,24 @@ const submitDeliveryForm = async () => {
       </div>
     </section>
 
-    <section class="section bg-alt">
+    <section v-if="hasLocationInfo" class="section bg-alt">
       <div class="container">
         <div class="location__lead">
           <p class="eyebrow">Lokasi Kami</p>
-          <h2 class="section-title">Pemuda Laundry Bojonegoro</h2>
-          <p>{{ ADDRESS }}</p>
+          <h2 class="section-title">{{ namaLaundry }}</h2>
+          <p v-if="alamatLaundry">{{ alamatLaundry }}</p>
+          <a
+            v-if="googleMapsUrl"
+            :href="googleMapsUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Buka di Google Maps</a
+          >
         </div>
-        <div class="map-frame">
+        <div v-if="MAP_EMBED" class="map-frame">
           <iframe
             :src="MAP_EMBED"
-            title="Peta lokasi Pemuda Laundry Bojonegoro"
+            :title="`Peta lokasi ${namaLaundry}`"
             loading="lazy"
             allowfullscreen
             referrerpolicy="no-referrer-when-downgrade"
@@ -359,10 +513,10 @@ const submitDeliveryForm = async () => {
       <div class="container">
         <div class="site-footer__grid">
           <div>
-            <h2 class="site-footer__brand">Pemuda Laundry</h2>
+            <h2 class="site-footer__brand">{{ namaLaundry }}</h2>
             <p>
-              Laundry bersih, cepat dan wangi untuk kebutuhan mahasiswa, keluarga, kos, kantor dan
-              umum di Bojonegoro.
+              Laundry bersih, cepat dan wangi untuk kebutuhan mahasiswa,
+              keluarga, kos, kantor dan umum.
             </p>
           </div>
 
@@ -378,15 +532,16 @@ const submitDeliveryForm = async () => {
           <div>
             <h3>Kontak</h3>
             <div class="site-footer__contact">
-              <p>{{ ADDRESS }}</p>
-              <p>WhatsApp: 081217931918</p>
+              <p v-if="alamatLaundry">{{ alamatLaundry }}</p>
+              <p>WhatsApp: {{ nomorLaundry }}</p>
               <p>{{ openHours }}</p>
             </div>
           </div>
         </div>
 
         <div class="site-footer__bottom">
-          © {{ new Date().getFullYear() }} Pemuda Laundry Bojonegoro. All rights reserved.
+          © {{ new Date().getFullYear() }} {{ namaLaundry }}. All rights
+          reserved.
         </div>
       </div>
     </footer>
@@ -396,7 +551,7 @@ const submitDeliveryForm = async () => {
       target="_blank"
       rel="noopener"
       class="wa-float"
-      aria-label="Hubungi Pemuda Laundry via WhatsApp"
+      :aria-label="`Hubungi ${namaLaundry} via WhatsApp`"
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -416,15 +571,24 @@ const submitDeliveryForm = async () => {
       </svg>
     </a>
 
-    <div v-if="deliveryOpen" class="modal-backdrop" @click.self="closeDeliveryForm">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="delivery-title">
+    <div
+      v-if="deliveryOpen"
+      class="modal-backdrop"
+      @click.self="closeDeliveryForm"
+    >
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delivery-title"
+      >
         <div class="modal__head">
           <div>
             <p class="eyebrow">Antar-Jemput</p>
             <h2 id="delivery-title" class="modal__title">Pesan Kurir Antar</h2>
             <p class="modal__subtitle">
-              Isi data di bawah ini. Tim kami akan memverifikasi permintaan sebelum kurir
-              ditugaskan.
+              Isi data di bawah ini. Tim kami akan memverifikasi permintaan
+              sebelum kurir ditugaskan.
             </p>
           </div>
           <button
@@ -477,19 +641,35 @@ const submitDeliveryForm = async () => {
             />
           </label>
 
-          <p v-if="deliveryError" class="form-message form-message--error" role="alert">
+          <p
+            v-if="deliveryError"
+            class="form-message form-message--error"
+            role="alert"
+          >
             {{ deliveryError }}
           </p>
-          <p v-if="deliverySuccess" class="form-message form-message--success" role="status">
+          <p
+            v-if="deliverySuccess"
+            class="form-message form-message--success"
+            role="status"
+          >
             {{ deliverySuccess }}
           </p>
 
           <div class="modal__actions">
-            <button type="button" class="btn btn-secondary" @click="closeDeliveryForm">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              @click="closeDeliveryForm"
+            >
               Tutup
             </button>
-            <button type="submit" class="btn btn-submit" :disabled="deliverySubmitting">
-              {{ deliverySubmitting ? 'Mengirim...' : 'Kirim Permintaan' }}
+            <button
+              type="submit"
+              class="btn btn-submit"
+              :disabled="deliverySubmitting"
+            >
+              {{ deliverySubmitting ? "Mengirim..." : "Kirim Permintaan" }}
             </button>
           </div>
         </form>

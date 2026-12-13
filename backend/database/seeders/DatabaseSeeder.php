@@ -17,11 +17,14 @@ class DatabaseSeeder extends Seeder
         ]);
 
         // Owner pertama TIDAK dibuat otomatis. Gunakan mekanisme aman:
-        //   php artisan db:seed --class=OwnerSetupSeeder
-        // (interactive; menolak bila sudah ada akun Owner).
+        //   php artisan rbac:bootstrap-admin (interaktif; menolak bila sudah ada akun Owner).
         //
         // Akun demo (Owner/Admin/Karyawan/Kurir dengan password publik) hanya
         // tersedia Development/testing dan TIDAK dijalankan di sini.
         //   php artisan db:seed --class=AdminUserSeeder --force
+        //
+        // Bootstrap Admin (untuk produksi) adalah satu-satunya cara membuat akun Admin pertama.
+        // Ini mencakup nama, email, dan password baru yang diminta secara interaktif.
+        // Pastikan Anda menggunakan database yang benar sebelum menjalankan perintah ini.
     }
 }

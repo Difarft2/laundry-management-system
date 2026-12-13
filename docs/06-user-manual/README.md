@@ -1,11 +1,11 @@
-# User Manual — Pemuda Laundry
+# User Manual — Laundry Management Systemment System
 
-**Status:** Draft awal berbasis source UI yang diaudit  
-**Target lokasi repository:** `docs/06-user-manual/`  
+**Status:** Draft awal berbasis source UI yang diaudit
+**Target lokasi repository:** `docs/06-user-manual/`
 **Branch referensi:** `feature/full-financial-management-implementation`
 
 ## Tujuan
-Panduan ini membantu Owner, Admin, Karyawan, dan Kurir menggunakan dashboard Pemuda Laundry serta memahami alur operasional. Isi disusun dari halaman Vue, router, sidebar, dan aturan bisnis yang tersedia pada branch referensi.
+Panduan ini membantu Owner, Admin, Karyawan, dan Kurir menggunakan dashboard Laundry Management System serta memahami alur operasional. Isi disusun dari halaman Vue, router, sidebar, dan aturan bisnis yang tersedia pada branch referensi.
 
 ## Daftar panduan
 1. [Memulai dan navigasi aplikasi](01-memulai-dan-navigasi.md)

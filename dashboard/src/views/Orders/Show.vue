@@ -128,7 +128,7 @@ const handlePaymentSaved = async (message: string) => {
 const customerWaLink = computed(() =>
   whatsappLink(
     order.value?.pelanggan?.no_hp,
-    `Halo, saya dari Pemuda Laundry. Saya ingin mengonfirmasi pesanan ${order.value?.kode_pesanan ?? ''} Anda.`
+    `Halo, saya dari Laundry Management System. Saya ingin mengonfirmasi pesanan ${order.value?.kode_pesanan ?? ''} Anda.`
   ),
 )
 

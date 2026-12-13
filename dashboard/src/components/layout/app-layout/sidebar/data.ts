@@ -96,7 +96,7 @@ export const financeItems: NavItem[] = [
     icon: BanknoteUndoIcon,
     name: 'Rekap Harian',
     path: '/keuangan/rekap-harian',
-    permission: 'employee.daily-recap.view',
+    permission: 'finance.view',
     section: 'Manajemen Keuangan',
   },
 ]
@@ -121,7 +121,7 @@ export const adminItems: NavItem[] = [
     icon: GearIcon,
     name: 'Pengaturan Sistem',
     path: '/admin/pengaturan',
-    permission: 'settings.manage',
+    permission: 'system.manage',
     section: 'Administrasi',
   },
 ]

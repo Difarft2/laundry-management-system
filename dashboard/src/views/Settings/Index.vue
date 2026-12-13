@@ -17,6 +17,8 @@ const form = reactive<UpdateSettingPayload>({
   nama_app: '',
   versi_app: '',
   nomor_laundry: '',
+  alamat: '',
+  google_maps_url: '',
   logo_path: null,
 })
 const fieldErrors = ref<ApiFieldErrors>({})
@@ -35,6 +37,8 @@ const syncForm = () => {
   form.nama_app = settings.current.nama_app
   form.versi_app = settings.current.versi_app
   form.nomor_laundry = settings.current.nomor_laundry
+  form.alamat = settings.current.alamat ?? ''
+  form.google_maps_url = settings.current.google_maps_url ?? ''
   form.logo_path = settings.current.logo_path
 }
 
@@ -70,6 +74,8 @@ const save = async () => {
       nama_app: form.nama_app.trim(),
       versi_app: form.versi_app.trim(),
       nomor_laundry: form.nomor_laundry.trim(),
+      alamat: form.alamat.trim(),
+      google_maps_url: form.google_maps_url.trim(),
     })
 
     if (logoFile.value) {
@@ -150,6 +156,27 @@ const reset = async () => {
               <FieldLabel for="versi_app">Versi aplikasi</FieldLabel>
               <Input id="versi_app" v-model="form.versi_app" maxlength="50" />
               <FieldError v-if="errorOf('versi_app')">{{ errorOf('versi_app') }}</FieldError>
+            </Field>
+
+            <Field class="sm:col-span-2">
+              <FieldLabel for="alamat">Alamat laundry</FieldLabel>
+              <Input id="alamat" v-model="form.alamat" maxlength="500" placeholder="Alamat lengkap laundry" />
+              <FieldError v-if="errorOf('alamat')">{{ errorOf('alamat') }}</FieldError>
+            </Field>
+
+            <Field class="sm:col-span-2">
+              <FieldLabel for="google_maps_url">Link Google Maps</FieldLabel>
+              <Input
+                id="google_maps_url"
+                v-model="form.google_maps_url"
+                type="url"
+                maxlength="1000"
+                placeholder="https://maps.google.com/..."
+              />
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                Dipakai sebagai sumber peta di landing page.
+              </p>
+              <FieldError v-if="errorOf('google_maps_url')">{{ errorOf('google_maps_url') }}</FieldError>
             </Field>
 
             <Field class="sm:col-span-2">

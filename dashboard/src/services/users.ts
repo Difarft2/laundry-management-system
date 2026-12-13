@@ -38,6 +38,23 @@ export const usersApi = {
     return data.data
   },
 
+  /**
+   * Menambah role secara akumulatif. Role lain yang dimiliki target tidak
+   * dihapus. Admin tidak pernah boleh menambahkan role admin.
+   */
+  async addRoles(id: number, roles: string[]): Promise<AuthUser> {
+    const { data } = await http.post<{ data: AuthUser }>(`/users/${id}/roles`, { roles })
+    return data.data
+  },
+
+  /**
+   * Mencabut satu role. Role lain yang dimiliki target tidak dihapus.
+   */
+  async removeRole(id: number, role: string): Promise<AuthUser> {
+    const { data } = await http.delete<{ data: AuthUser }>(`/users/${id}/roles/${role}`)
+    return data.data
+  },
+
   async resetPassword(id: number, payload: ResetUserPasswordPayload): Promise<MessageResponse> {
     const { data } = await http.put<MessageResponse>(`/users/${id}/reset-password`, payload)
     return data
@@ -56,5 +73,10 @@ export const usersApi = {
   async updateStatus(id: number, status: UserStatus): Promise<UpdateUserStatusResponse> {
     const { data } = await http.patch<UpdateUserStatusResponse>(`/users/${id}/status`, { status })
     return data
+  },
+
+  updateRoles: async (id: number, payload: { roles: string[] }) => {
+    const response = await http.put(`/users/${id}/roles`, payload)
+    return response.data
   },
 }

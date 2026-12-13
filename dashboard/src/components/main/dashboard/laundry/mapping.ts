@@ -396,7 +396,7 @@ export const mapLandingRequests = (tasks: DashboardTaskApi[]): LandingRequestIte
     phone: task.no_hp_penerima || '-',
     waLink: whatsappLink(
       task.no_hp_penerima,
-      'Halo, saya dari Pemuda Laundry. Saya ingin mengonfirmasi permintaan penjemputan Anda.'
+      'Halo, saya dari Laundry Management Systemment Systemment System. Saya ingin mengonfirmasi permintaan penjemputan Anda.',
     ),
     address: task.alamat_tujuan || '-',
     createdAt: formatDateTime(task.created_at),

@@ -1,8 +1,8 @@
-# Database Seeders — Pemuda Laundry
+# Database Seeders — Laundry Management Systemment Systemment System
 
 | Informasi     | Keterangan       |
 | ------------- | ---------------- |
-| Nama Proyek   | Pemuda Laundry   |
+| Nama Proyek   | Laundry Management Systemment Systemment System   |
 | Dokumen       | Database Seeders |
 | Versi Dokumen | 1.0              |
 | Tanggal       | 10 Desember 2026 |
@@ -15,7 +15,7 @@
 
 ### 1.1 Tujuan
 
-Dokumen ini menjelaskan mekanisme pengisian data awal database Pemuda Laundry menggunakan Laravel Database Seeders.
+Dokumen ini menjelaskan mekanisme pengisian data awal database Laundry Management System menggunakan Laravel Database Seeders.
 
 Seeder digunakan untuk menyiapkan data yang diperlukan aplikasi agar dapat digunakan setelah instalasi database.
 
@@ -58,7 +58,7 @@ Daftar tersebut merupakan komponen seeder yang telah dibahas dalam audit. Daftar
 
 ## 3. Kategori Seeder
 
-Seeder Pemuda Laundry dibagi berdasarkan tujuan penggunaannya.
+Seeder Laundry Management System dibagi berdasarkan tujuan penggunaannya.
 
 ### 3.1 Initial Setup Seeder
 
