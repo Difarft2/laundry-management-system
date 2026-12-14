@@ -82,6 +82,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware('permission:system.manage')->group(function () {
             Route::put('/settings', [SettingController::class, 'update']);
             Route::post('/settings/logo', [SettingController::class, 'uploadLogo']);
+            Route::get('/settings', [SettingController::class, 'show']);
         });
 
         // User Management
