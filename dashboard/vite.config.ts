@@ -4,7 +4,6 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import vueDevTools from 'vite-plugin-vue-devtools'
-import { VitePWA } from 'vite-plugin-pwa'
 
 const packageJson = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
@@ -19,45 +18,12 @@ export default defineConfig({
     vue(),
     vueJsx(),
     vueDevTools(),
-    VitePWA({
-      registerType: 'prompt',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
-
-      manifest: {
-        name: 'Laundry Management System',
-        short_name: 'PemudaLaundry',
-        description: 'Dashboard Laundry Management System',
-        lang: 'id',
-        start_url: '/',
-        scope: '/',
-        display: 'standalone',
-        background_color: '#ffffff',
-        theme_color: '#ffffff',
-        icons: [
-          {
-            src: 'pwa-192x192.png',
-            sizes: '192x192',
-            type: 'image/png',
-          },
-          {
-            src: 'pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-          },
-        ],
-      },
-
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        navigateFallback: null,
-        runtimeCaching: [
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
-            handler: 'NetworkOnly',
-          },
-        ],
-      },
-    }),
+    // PWA sementara dinonaktifkan (v1.2.0).
+    // Registrasi service worker, Workbox runtime caching, dan Web App Manifest
+    // dihilangkan karena mengganggu alur autentikasi/sesi di production.
+    // Untuk mengaktifkan kembali: pulihkan import { VitePWA } dari
+    // 'vite-plugin-pwa' dan tambahkan blok VitePWA({...}) di array plugins ini
+    // (lihat riwayat git file ini untuk konfigurasi lengkapnya).
   ],
   resolve: {
     alias: {
