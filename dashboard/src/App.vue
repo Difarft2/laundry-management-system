@@ -3,7 +3,7 @@
     <ThemeProvider>
       <SidebarProvider>
         <RouterView />
-        <PwaOverlay />
+        <!-- PWA disabled temporarily: PwaOverlay removed -->
       </SidebarProvider>
     </ThemeProvider>
   </ConfigProvider>

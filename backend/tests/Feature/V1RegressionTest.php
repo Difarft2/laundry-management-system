@@ -116,4 +116,39 @@ final class V1RegressionTest extends CoreApiTestCase
         $this->assertNotSame($admin->id, $owner->id);
         $this->assertInstanceOf(User::class, $admin);
     }
+
+    /**
+     * Regression: public branding read must NOT be protected by auth:sanctum or
+     * permission:system.manage. Previously /api/v1/settings was wrapped in both,
+     * so the dashboard's settings.load() on App.vue mount returned 401/403 on
+     * /signin and caused an infinite redirect/session-expiry loop.
+     */
+    public function test_public_settings_read_is_unauthenticated_and_writes_require_system_manage(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+
+        // No authentication: reading branding (nama/logo/versi) must be public
+        // so the login page and dashboard can mount without a token.
+        $this->getJson('/api/v1/settings')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonStructure(['data' => ['nama_app', 'versi_app']]);
+
+        // Writes remain Admin-only (system.manage): Karyawan must be denied.
+        $karyawan = $this->userWithRole('karyawan');
+        $this->actingAs($karyawan, 'sanctum')
+            ->putJson('/api/v1/settings', ['nama_app' => 'Hacked'])
+            ->assertForbidden();
+
+        // Admin (system.manage) may update.
+        $admin = $this->userWithRole('admin');
+        $this->actingAs($admin, 'sanctum')
+            ->putJson('/api/v1/settings', [
+                'nama_app' => 'Pemuda Laundry',
+                'versi_app' => '1.2.0',
+                'nomor_laundry' => '081234567890',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+    }
 }

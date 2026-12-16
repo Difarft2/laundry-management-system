@@ -13,11 +13,7 @@ import { startSessionController } from './services/session-controller'
 
 initRTL()
 
-import PwaOverlay from './components/PwaOverlay.vue'
-// ...
 const app = createApp(App)
-
-app.component('PwaOverlay', PwaOverlay)
 
 app.use(pinia)
 app.use(router)

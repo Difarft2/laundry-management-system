@@ -40,6 +40,13 @@ Route::prefix('v1')->group(function () {
         Route::get('/landing/settings', [SettingController::class, 'show']);
     });
 
+    // Branding public (nama/logo/versi) dibaca oleh halaman masuk (Signin)
+    // dan dashboard tanpa autentikasi. SettingController::show() dirancang
+    // terbuka. Membungkusnya dengan auth:sanctum/permission:system.manage
+    // di pengaturan sebelumnya memicu 401/403 pada /signin dan loop redirect
+    // di client, karena dashboard memanggil settings.load() saat App.vue mount.
+    Route::get('/settings', [SettingController::class, 'show']);
+
     // Authenticated routes
     Route::middleware('auth:sanctum')->group(function () {
 
@@ -78,11 +85,16 @@ Route::prefix('v1')->group(function () {
             Route::put('/password', [AuthController::class, 'updatePassword']);
         });
 
-        // Pengaturan sistem: hanya Admin yang dapat mengubah konfigurasi teknis.
+        // Pengaturan sistem: hanya Admin (system.manage) yang dapat mengubah
+        // konfigurasi teknis dan mengunggah logo.
+        // NOTE: GET /settings dibuka publik di luar blok auth:sanctum (lihat
+        // di atas /landing/settings region) agar halaman masuk & dashboard
+        // dapat membaca branding tanpa autentikasi. GET ini tidak boleh
+        // memakai permission:system.manage karena itu memicu 401/403 dan
+        // loop redirect di client.
         Route::middleware('permission:system.manage')->group(function () {
             Route::put('/settings', [SettingController::class, 'update']);
             Route::post('/settings/logo', [SettingController::class, 'uploadLogo']);
-            Route::get('/settings', [SettingController::class, 'show']);
         });
 
         // User Management
