@@ -20,10 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  PAYMENT_STATUS_OPTIONS,
-  PAYMENT_TYPE_OPTIONS,
-} from '@/constants/payments'
+import { PAYMENT_STATUS_OPTIONS, PAYMENT_TYPE_OPTIONS } from '@/constants/payments'
 import { fetchActivePaymentMethods, type PaymentMethodOption } from '@/services/dashboard'
 import { normalizeApiError, type ApiFieldErrors } from '@/services/http'
 import { paymentsApi } from '@/services/payments'
@@ -213,6 +210,10 @@ const onSubmit = async (event?: Event) => {
       catatan: form.catatan.trim() || null,
     })
 
+    // Pembayaran sudah dikonfirmasi berhasil.
+    // Siapkan UUID baru untuk transaksi berikutnya.
+    form.idempotencyKey = crypto.randomUUID()
+
     emit('saved', `Pembayaran ${saved.kode_pembayaran} berhasil dicatat.`)
     emit('update:open', false)
   } catch (error) {
@@ -220,7 +221,8 @@ const onSubmit = async (event?: Event) => {
 
     // Handle 409 Conflict (idempotency key conflict with different payload)
     if (apiError.status === 409) {
-      serverError.value = 'Transaksi sudah dicatat dengan data yang berbeda. Silakan muat ulang halaman dan coba lagi.'
+      serverError.value =
+        'Transaksi sudah dicatat dengan data yang berbeda. Silakan muat ulang halaman dan coba lagi.'
       submitting.value = false
       return
     }
@@ -305,7 +307,9 @@ const onSubmit = async (event?: Event) => {
         </div>
 
         <Field :data-invalid="Boolean(errorOf('idMetodePembayaran'))" class="gap-1.5">
-          <FieldLabel for="payment-method">Metode pembayaran <span class="text-red-500">*</span></FieldLabel>
+          <FieldLabel for="payment-method"
+            >Metode pembayaran <span class="text-red-500">*</span></FieldLabel
+          >
           <Select v-model="form.idMetodePembayaran" :disabled="methodsLoading">
             <SelectTrigger id="payment-method" class="w-full" aria-label="Metode pembayaran">
               <SelectValue
@@ -313,11 +317,7 @@ const onSubmit = async (event?: Event) => {
               />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem
-                v-for="method in methods"
-                :key="method.id"
-                :value="String(method.id)"
-              >
+              <SelectItem v-for="method in methods" :key="method.id" :value="String(method.id)">
                 {{ method.nama_metode }}
               </SelectItem>
             </SelectContent>
@@ -325,9 +325,14 @@ const onSubmit = async (event?: Event) => {
           <FieldError :errors="[{ message: errorOf('idMetodePembayaran') }]" />
           <p v-if="methodsError" class="text-xs text-error-500">
             {{ methodsError }}
-            <button type="button" class="font-medium underline" @click="loadMethods">Muat ulang</button>
+            <button type="button" class="font-medium underline" @click="loadMethods">
+              Muat ulang
+            </button>
           </p>
-          <p v-else-if="!methodsLoading && methods.length === 0" class="text-xs text-gray-400 dark:text-gray-500">
+          <p
+            v-else-if="!methodsLoading && methods.length === 0"
+            class="text-xs text-gray-400 dark:text-gray-500"
+          >
             Belum ada metode pembayaran aktif.
           </p>
         </Field>
@@ -374,7 +379,9 @@ const onSubmit = async (event?: Event) => {
 
         <div class="grid gap-5 sm:grid-cols-2">
           <Field :data-invalid="Boolean(errorOf('jumlahBayar'))" class="gap-1.5">
-            <FieldLabel for="payment-amount">Jumlah bayar <span class="text-red-500">*</span></FieldLabel>
+            <FieldLabel for="payment-amount"
+              >Jumlah bayar <span class="text-red-500">*</span></FieldLabel
+            >
             <Input
               id="payment-amount"
               v-model="form.jumlahBayar"
@@ -389,7 +396,9 @@ const onSubmit = async (event?: Event) => {
           </Field>
 
           <Field :data-invalid="Boolean(errorOf('tanggalPembayaran'))" class="gap-1.5">
-            <FieldLabel for="payment-date">Tanggal pembayaran <span class="text-red-500">*</span></FieldLabel>
+            <FieldLabel for="payment-date"
+              >Tanggal pembayaran <span class="text-red-500">*</span></FieldLabel
+            >
             <Input
               id="payment-date"
               v-model="form.tanggalPembayaran"

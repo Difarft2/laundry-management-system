@@ -10,9 +10,9 @@ use App\Models\Pesanan;
 use App\Models\MetodePembayaran;
 use App\Services\Payments\PaymentQuery;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-// use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -87,7 +87,7 @@ class PaymentController extends Controller
 
         $idempotencyKey = $validated['idempotency_key'] ?? null;
 
-        if (! $idempotencyKey) {
+        if (!$idempotencyKey) {
             throw ValidationException::withMessages([
                 'idempotency_key' => 'Idempotency key wajib diisi.',
             ]);
@@ -98,28 +98,36 @@ class PaymentController extends Controller
             json_encode($validated, JSON_THROW_ON_ERROR)
         );
 
-        return DB::transaction(
-            function () use (
-                $validated,
-                $idempotencyKey,
-                $payloadHash,
-                $user
-            ): JsonResponse {
-                // Kunci pesanan untuk mencegah pembayaran bersamaan.
-                $order = Pesanan::whereKey($validated['id_pesanan'])
-                    ->lockForUpdate()
-                    ->firstOrFail();
+        try {
+            return DB::transaction(
+                function () use ($validated, $idempotencyKey, $payloadHash, $user): JsonResponse {
+                    // Kunci pesanan untuk mencegah pembayaran bersamaan
+                    // pada pesanan yang sama.
+                    $order = Pesanan::whereKey($validated['id_pesanan'])
+                        ->lockForUpdate()
+                        ->firstOrFail();
 
-                // Pemeriksaan idempotency dilakukan setelah memperoleh lock.
-                $existing = Pembayaran::where('idempotency_key', $idempotencyKey)
-                    ->where('id_pesanan', $validated['id_pesanan'])
-                    ->first();
+                    // Idempotency key bersifat global.
+                    $existing = Pembayaran::where(
+                        'idempotency_key',
+                        $idempotencyKey
+                    )->first();
 
-                if ($existing) {
-                    if (hash_equals(
-                        (string) $existing->payload_hash,
-                        $payloadHash
-                    )) {
+                    if ($existing) {
+                        $sameOrder = (string) $existing->id_pesanan
+                            === (string) $validated['id_pesanan'];
+
+                        $samePayload = hash_equals(
+                            (string) $existing->payload_hash,
+                            $payloadHash
+                        );
+
+                        if (!$sameOrder || !$samePayload) {
+                            throw new ConflictHttpException(
+                                'Idempotency key sudah digunakan untuk transaksi berbeda.'
+                            );
+                        }
+
                         $existing->load([
                             'pesanan',
                             'metodePembayaran',
@@ -133,105 +141,149 @@ class PaymentController extends Controller
                         ], 200);
                     }
 
-                    throw new ConflictHttpException(
-                        'Idempotency key sudah digunakan dengan payload berbeda.'
-                    );
-                }
-
-                if ($order->status_pesanan === 'dibatalkan') {
-                    throw ValidationException::withMessages([
-                        'id_pesanan' => 'Pesanan yang dibatalkan tidak dapat menerima pembayaran.',
-                    ]);
-                }
-
-                // Hitung sisa tagihan hanya dari pembayaran berhasil.
-                $terbayar = (float) $order->pembayaran()
-                    ->where('status_pembayaran', 'berhasil')
-                    ->sum('amount_applied');
-
-                $outstanding = round(
-                    (float) $order->total_harga - $terbayar,
-                    2
-                );
-
-                if ($outstanding <= 0) {
-                    throw ValidationException::withMessages([
-                        'id_pesanan' => 'Tagihan pesanan ini sudah lunas.',
-                    ]);
-                }
-
-                $amountReceived = (float) $validated['amount_received'];
-
-                $metode = MetodePembayaran::findOrFail(
-                    $validated['id_metode_pembayaran']
-                );
-
-                $isCash = $metode->kode === 'tunai';
-
-                // Pastikan kedua variabel selalu terdefinisi.
-                $amountApplied = 0.0;
-                $changeAmount = 0.0;
-
-                if ($isCash) {
-                    // Tunai: kelebihan pembayaran menjadi kembalian.
-                    $amountApplied = min(
-                        $amountReceived,
-                        $outstanding
-                    );
-
-                    $changeAmount = max(
-                        0,
-                        $amountReceived - $amountApplied
-                    );
-                } else {
-                    // Transfer/QRIS tidak menerima kelebihan pembayaran.
-                    if ($amountReceived > $outstanding) {
+                    if ($order->status_pesanan === 'dibatalkan') {
                         throw ValidationException::withMessages([
-                            'amount_received' => 'Jumlah uang diterima melebihi sisa tagihan.',
+                            'id_pesanan' => 'Pesanan yang dibatalkan tidak dapat menerima pembayaran.',
                         ]);
                     }
 
-                    $amountApplied = $amountReceived;
-                }
+                    // Hitung sisa tagihan hanya dari pembayaran berhasil.
+                    $terbayar = (float) $order->pembayaran()
+                        ->where('status_pembayaran', 'berhasil')
+                        ->sum('amount_applied');
 
-                if ($amountApplied <= 0) {
-                    throw ValidationException::withMessages([
-                        'amount_received' => 'Nominal bayar tidak valid.',
+                    $outstanding = round(
+                        (float) $order->total_harga - $terbayar,
+                        2
+                    );
+
+                    if ($outstanding <= 0) {
+                        throw ValidationException::withMessages([
+                            'id_pesanan' => 'Tagihan pesanan ini sudah lunas.',
+                        ]);
+                    }
+
+                    $amountReceived = (float) $validated['amount_received'];
+
+                    $metode = MetodePembayaran::findOrFail(
+                        $validated['id_metode_pembayaran']
+                    );
+
+                    $isCash = $metode->kode === 'tunai';
+
+                    // Pastikan kedua variabel selalu terdefinisi.
+                    $amountApplied = 0.0;
+                    $changeAmount = 0.0;
+
+                    if ($isCash) {
+                        // Tunai: kelebihan pembayaran menjadi kembalian.
+                        $amountApplied = min(
+                            $amountReceived,
+                            $outstanding
+                        );
+
+                        $changeAmount = max(
+                            0,
+                            $amountReceived - $amountApplied
+                        );
+                    } else {
+                        // Transfer/QRIS tidak menerima kelebihan pembayaran.
+                        if ($amountReceived > $outstanding) {
+                            throw ValidationException::withMessages([
+                                'amount_received' => 'Jumlah uang diterima melebihi sisa tagihan.',
+                            ]);
+                        }
+
+                        $amountApplied = $amountReceived;
+                    }
+
+                    if ($amountApplied <= 0) {
+                        throw ValidationException::withMessages([
+                            'amount_received' => 'Nominal bayar tidak valid.',
+                        ]);
+                    }
+
+                    $payment = $order->pembayaran()->create([
+                        'id_metode_pembayaran' => $validated['id_metode_pembayaran'],
+                        'id_user' => $user?->getAuthIdentifier(),
+                        'kode_pembayaran' => 'PAY-'
+                            . now()->format('Ymd')
+                            . '-'
+                            . Str::upper(Str::random(10)),
+                        'jumlah_bayar' => $amountApplied,
+                        'idempotency_key' => $idempotencyKey,
+                        'amount_received' => $amountReceived,
+                        'amount_applied' => $amountApplied,
+                        'change_amount' => $changeAmount,
+                        'jenis_pembayaran' => $validated['jenis_pembayaran'],
+                        'status_pembayaran' => 'berhasil',
+                        'tanggal_pembayaran' => now(),
+                        'catatan' => $validated['catatan'] ?? null,
+                        'payload_hash' => $payloadHash,
                     ]);
-                }
 
-                $payment = $order->pembayaran()->create([
-                    'id_metode_pembayaran' => $validated['id_metode_pembayaran'],
-                    'id_user' => $user?->getAuthIdentifier(),
-                    'kode_pembayaran' => 'PAY-'
-                        . now()->format('Ymd')
-                        . '-'
-                        . Str::upper(Str::random(10)),
-                    'jumlah_bayar' => $amountApplied,
-                    'idempotency_key' => $idempotencyKey,
-                    'amount_received' => $amountReceived,
-                    'amount_applied' => $amountApplied,
-                    'change_amount' => $changeAmount,
-                    'jenis_pembayaran' => $validated['jenis_pembayaran'],
-                    'status_pembayaran' => 'berhasil',
-                    'tanggal_pembayaran' => now(),
-                    'catatan' => $validated['catatan'] ?? null,
-                    'payload_hash' => $payloadHash,
-                ]);
+                    $payment->load([
+                        'pesanan',
+                        'metodePembayaran',
+                        'user',
+                    ]);
 
-                $payment->load([
-                    'pesanan',
-                    'metodePembayaran',
-                    'user',
-                ]);
+                    return response()->json([
+                        'success' => true,
+                        'message' => 'Pembayaran berhasil dicatat.',
+                        'data' => new PaymentResource($payment),
+                    ], 201);
+                },
+                3
+            );
+        } catch (QueryException $exception) {
+            // Hanya tangani duplicate-key pada unique index idempotency.
+            $isIdempotencyDuplicate =
+                (int) ($exception->errorInfo[1] ?? 0) === 1062
+                && str_contains(
+                    $exception->getMessage(),
+                    'pembayaran_idempotency_key_unique'
+                );
 
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Pembayaran berhasil dicatat.',
-                    'data' => new PaymentResource($payment),
-                ], 201);
-            },
-            3
-        );
+            if (!$isIdempotencyDuplicate) {
+                throw $exception;
+            }
+
+            // Ambil pembayaran yang berhasil dibuat oleh request lain.
+            $existing = Pembayaran::where(
+                'idempotency_key',
+                $idempotencyKey
+            )->first();
+
+            if (!$existing) {
+                throw $exception;
+            }
+
+            $sameOrder = (string) $existing->id_pesanan
+                === (string) $validated['id_pesanan'];
+
+            $samePayload = hash_equals(
+                (string) $existing->payload_hash,
+                $payloadHash
+            );
+
+            if (!$sameOrder || !$samePayload) {
+                throw new ConflictHttpException(
+                    'Idempotency key sudah digunakan untuk transaksi berbeda.'
+                );
+            }
+
+            $existing->load([
+                'pesanan',
+                'metodePembayaran',
+                'user',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Pembayaran sudah dicatat.',
+                'data' => new PaymentResource($existing),
+            ], 200);
+        }
     }
 }
