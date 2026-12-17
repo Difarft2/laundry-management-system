@@ -30,14 +30,12 @@ const primaryRoleLabel = computed(() =>
 )
 
 const handleLogout = () => {
+
   if (loggingOut.value) return
 
   loggingOut.value = true
   isOpen.value = false
-
-  void auth.logout()
-
-  console.log('[LOGOUT] Direct navigation started')
+  const result = auth.logout()
 
   window.location.assign('/signin')
 }

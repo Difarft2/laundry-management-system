@@ -3,10 +3,6 @@ import SignIn from '@/components/full-width-pages/auth/sign-in'
 import AuthLayout from '@/components/layout/AuthLayout.vue'
 import { onMounted } from 'vue'
 
-onMounted(() => {
-  console.log('[SIGNIN] Component mounted')
-})
-
 </script>
 
 <template>
