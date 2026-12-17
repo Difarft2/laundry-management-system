@@ -18,8 +18,19 @@ export const authApi = {
     return data
   },
 
-  async logout(): Promise<MessageResponse> {
-    const { data } = await http.post<MessageResponse>('/auth/logout')
+  async logout(accessToken?: string): Promise<MessageResponse> {
+    const { data } = await http.post<MessageResponse>(
+      '/auth/logout',
+      {},
+      accessToken
+        ? {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+          }
+        : undefined,
+    )
+
     return data
   },
 

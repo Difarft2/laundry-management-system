@@ -3,12 +3,15 @@ import { emitSessionEvent } from './session-events'
 import { clearToken, getToken } from './token'
 
 /**
- * Base URL mengikuti dokumentasi API: `{{base_url}}/api/v1`.
- * `VITE_API_BASE_URL` berisi base URL tanpa versi, contoh:
+ * Base URL mengikuti dokumentasi API: {{base_url}}/api/v1.
+ *
+ * VITE_API_BASE_URL berisi base URL tanpa versi, contoh:
  * http://127.0.0.1:8000/api
  */
 const rawBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
-const baseURL = `${rawBaseUrl.replace(/\/+$/, '')}/v1`
+
+const normalizedBaseUrl = rawBaseUrl.replace(/\/+$/, '')
+const baseURL = `${normalizedBaseUrl}/v1`
 
 export const http = axios.create({
   baseURL,
@@ -34,15 +37,24 @@ http.interceptors.response.use(
   (error) => {
     const status = error.response?.status
     const url = String(error.config?.url ?? '')
-    const isLoginRequest = url.includes('/auth/login')
 
-    // Token tidak valid/kedaluwarsa: bersihkan sesi dan minta login kembali.
-    // Redirect dilakukan oleh penangan sesi pusat tanpa hard reload.
-    if (status === 401 && !isLoginRequest) {
+    const isLoginRequest = url.includes('/auth/login')
+    const isLogoutRequest = url.includes('/auth/logout')
+
+    // Token yang benar-benar digunakan oleh request yang gagal.
+    const requestAuthorization = error.config?.headers?.get('Authorization')
+
+    // Token yang sedang aktif sekarang.
+    const currentToken = getToken()
+
+    // Hanya respons dari sesi aktif yang boleh mengakhiri sesi.
+    const belongsToCurrentSession =
+      Boolean(currentToken) && requestAuthorization === `Bearer ${currentToken}`
+
+    if (status === 401 && !isLoginRequest && !isLogoutRequest && belongsToCurrentSession) {
       clearToken()
       emitSessionEvent('expired')
     } else if (status === 403) {
-      // Akses ditolak: cache akun lama tidak boleh dipakai sebagai fallback.
       emitSessionEvent('access-denied')
     }
 
@@ -75,17 +87,17 @@ export const normalizeApiError = (error: unknown): ApiError => {
   if (axios.isAxiosError(error)) {
     if (!error.response) {
       return {
-        message:
-          `Tidak dapat terhubung ke server API. Pastikan backend berjalan di ${rawBaseUrl.replace(/\/+$/, '')}`,
+        message: `Tidak dapat terhubung ke server API. Pastikan backend berjalan di ${normalizedBaseUrl}`,
         isNetworkError: true,
       }
     }
 
     const status = error.response.status
+
     const raw = error.response.data as { message?: string; errors?: ApiFieldErrors } | undefined
 
-    // 422 bisa berarti validasi per field atau aturan bisnis (mis. owner terakhir).
-    // Aturan bisnis tidak punya `errors`, jadi pesan backend ditampilkan apa adanya.
+    // 422 dengan errors merupakan validasi per field.
+    // 422 tanpa errors dapat berisi pesan aturan bisnis dari backend.
     const isValidationError = status === 422 && Boolean(raw?.errors)
 
     return {
@@ -97,5 +109,7 @@ export const normalizeApiError = (error: unknown): ApiError => {
     }
   }
 
-  return { message: 'Terjadi kesalahan tak terduga.' }
+  return {
+    message: 'Terjadi kesalahan tak terduga.',
+  }
 }

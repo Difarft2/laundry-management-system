@@ -293,34 +293,53 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   const settings = useSettingsStore(pinia)
-  document.title = to.meta.title ? `${to.meta.title} | ${settings.namaApp}` : settings.namaApp
-
   const auth = useAuthStore(pinia)
 
+  console.log('[GUARD] 1. Start:', to.name)
+  console.log('[GUARD] 2. Has token:', !!auth.token)
+
+  if (!settings.loaded && !settings.loading) {
+    void settings.load()
+  }
+
   if (to.meta.public) {
-    // Sudah login lalu membuka halaman masuk: alihkan ke dashboard.
+    console.log('[GUARD] 3. Public route')
+
     if (to.name === 'Signin' && auth.token) {
+      console.log('[GUARD] 4. ensureLoaded START')
+
       await auth.ensureLoaded()
 
+      console.log('[GUARD] 5. ensureLoaded FINISHED')
+      console.log('[GUARD] 6. Authenticated:', auth.isAuthenticated)
+
       if (auth.isAuthenticated) {
-        return { name: auth.role === 'karyawan' ? 'EmployeeDashboard' : 'Dashboard' }
+        return {
+          name: auth.role === 'karyawan' ? 'EmployeeDashboard' : 'Dashboard',
+        }
       }
     }
 
+    console.log('[GUARD] 7. Allow public route')
     return true
   }
 
   if (!auth.token) {
-    return { name: 'Signin', query: { redirect: to.fullPath } }
+    return {
+      name: 'Signin',
+      query: { redirect: to.fullPath },
+    }
   }
 
   await auth.ensureLoaded()
 
   if (!auth.isAuthenticated) {
-    return { name: 'Signin', query: { redirect: to.fullPath } }
+    return {
+      name: 'Signin',
+      query: { redirect: to.fullPath },
+    }
   }
 
-  // Karyawan memakai Employee Dashboard, bukan dashboard operasional lama.
   if (to.path === '/' && auth.role === 'karyawan') {
     return { name: 'EmployeeDashboard' }
   }
@@ -338,5 +357,26 @@ router.beforeEach(async (to) => {
   }
 
   return true
+})
+
+router.beforeResolve((to) => {
+  console.log('[GUARD] 8. beforeResolve:', to.name)
+})
+
+router.afterEach((to, from, failure) => {
+  console.log('[GUARD] 9. afterEach:', {
+    to: to.name,
+    from: from.name,
+    failure,
+  })
+})
+
+router.afterEach((to, from, failure) => {
+  console.log('[NAVIGATION COMPLETE]', {
+    from: from.fullPath,
+    to: to.fullPath,
+    failure: failure?.type ?? null,
+    current: router.currentRoute.value.fullPath,
+  })
 })
 export default router

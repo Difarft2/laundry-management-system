@@ -24,22 +24,22 @@ const loggingOut = ref(false)
 const displayName = computed(() => auth.user?.name ?? 'Pengguna')
 const email = computed(() => auth.user?.email ?? '—')
 const primaryRole = computed(() => auth.role ?? auth.user?.roles[0] ?? '')
+
 const primaryRoleLabel = computed(() =>
   primaryRole.value ? roleLabel(primaryRole.value) : 'Pengguna',
 )
 
-const handleLogout = async () => {
+const handleLogout = () => {
   if (loggingOut.value) return
 
   loggingOut.value = true
+  isOpen.value = false
 
-  try {
-    await auth.logout()
-  } finally {
-    loggingOut.value = false
-    isOpen.value = false
-    await router.replace({ name: 'Signin' })
-  }
+  void auth.logout()
+
+  console.log('[LOGOUT] Direct navigation started')
+
+  window.location.assign('/signin')
 }
 </script>
 
