@@ -30,11 +30,17 @@ class WaktuLayanan extends Model
         ];
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relationships
-    |--------------------------------------------------------------------------
-    */
+    protected static function booted(): void
+    {
+        static::saving(function (WaktuLayanan $waktuLayanan) {
+            if ($waktuLayanan->estimasi_max_jam !== null) {
+                $waktuLayanan->estimasi_hari = max(
+                    1,
+                    (int) ceil($waktuLayanan->estimasi_max_jam / 24)
+                );
+            }
+        });
+    }
 
     public function layanan(): HasMany
     {
