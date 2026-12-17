@@ -22,9 +22,8 @@ export const settingsApi = {
     const body = new FormData()
     body.append('logo', file)
 
-    const { data } = await http.post<SettingResponse>('/settings/logo', body, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    })
+    const { data } = await http.post<SettingResponse>('/settings/logo', body)
+
     return data.data
   },
 }

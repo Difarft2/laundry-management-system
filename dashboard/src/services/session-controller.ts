@@ -16,72 +16,92 @@ export const startSessionController = (pinia: Pinia, router: Router): void => {
 
   const resetAndRedirect = (event: 'expired' | 'signed-out' | 'switched'): void => {
     const auth = useAuthStore(pinia)
+
     auth.clearSession()
     auth.initialized = true
 
     if (!beginSessionRedirect()) return
+
     const current = router.currentRoute.value
+
     if (current.name === 'Signin') {
-      // Guard router bisa lebih dulu sampai ke Signin. Pastikan penanda expired
-      // tetap terbawa agar halaman login menampilkan pesan yang tepat.
       if (event === 'expired' && current.query.expired !== '1') {
         void router
-          .replace({ name: 'Signin', query: { ...current.query, expired: '1' } })
+          .replace({
+            name: 'Signin',
+            query: { ...current.query, expired: '1' },
+          })
           .catch(() => undefined)
           .finally(endSessionRedirect)
       } else {
         endSessionRedirect()
       }
+
       return
     }
 
     const target =
       event === 'expired'
-        ? { name: 'Signin', query: { expired: '1', redirect: current.fullPath } }
+        ? {
+            name: 'Signin',
+            query: {
+              expired: '1',
+              redirect: current.fullPath,
+            },
+          }
         : { name: 'Signin' }
 
-    void router.replace(target).catch(() => undefined).finally(endSessionRedirect)
+    void router
+      .replace(target)
+      .catch(() => undefined)
+      .finally(endSessionRedirect)
   }
 
   onSessionEvent((event) => {
     if (event === 'access-denied') return
+
     resetAndRedirect(event)
   })
 
   window.addEventListener('storage', (event) => {
     const auth = useAuthStore(pinia)
 
-    // `localStorage.clear()` / `sessionStorage.clear()` mengirim event dengan
-    // key null. Jangan langsung menganggap itu logout bila token masih ada.
+    // localStorage.clear() / sessionStorage.clear()
     if (event.key === null) {
       if (!getToken() && (auth.token || auth.isAuthenticated)) {
         resetAndRedirect('signed-out')
       }
+
       return
     }
 
     if (event.key !== TOKEN_KEY) return
 
-    // Gunakan nilai token terkini, bukan event lama, karena penulisan token
-    // baru bisa memicu lebih dari satu event storage berturut-turut.
+    // Selalu baca token terbaru dari storage.
     const currentToken = getToken()
 
+    // Token dihapus dari tab lain.
     if (!currentToken) {
-      if (auth.token || auth.isAuthenticated) resetAndRedirect('signed-out')
+      if (auth.token || auth.isAuthenticated) {
+        resetAndRedirect('signed-out')
+      }
+
       return
     }
 
+    // Tidak ada perubahan sesi.
     if (currentToken === auth.token) return
 
-    // Akun berganti di tab lain: buang konteks lama (jika ada), lalu ambil
-    // profil/permission baru. Tab yang belum login cukup memuat token baru.
-    if (auth.token) auth.clearSession()
-    auth.initialized = false
+    // Token berubah: pertahankan token baru dan reset konteks akun lama.
+    // Jangan gunakan clearSession() di sini karena akan menghapus token baru.
+    auth.switchSessionToken(currentToken)
+
+    // Muat profil dan permission berdasarkan token terbaru.
     void auth
       .ensureLoaded()
       .then(() => {
         if (auth.isAuthenticated && router.currentRoute.value.name === 'Signin') {
-          void router.replace('/')
+          void router.replace('/').catch(() => undefined)
         }
       })
       .catch(() => undefined)

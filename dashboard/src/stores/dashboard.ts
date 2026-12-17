@@ -51,10 +51,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
 
   const persistReadNotificationIds = (): void => {
     const key = notificationStorageKey.value
-    if (!key) {
-      readNotificationIds.value = []
-      return
-    }
+    if (!key) return
 
     try {
       localStorage.setItem(key, JSON.stringify(readNotificationIds.value))
@@ -67,9 +64,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
   watch(accountKey, loadReadNotificationIds)
   watch(readNotificationIds, persistReadNotificationIds)
 
-  const current = computed(() =>
-    accountKey.value ? entries.value[accountKey.value] : undefined,
-  )
+  const current = computed(() => (accountKey.value ? entries.value[accountKey.value] : undefined))
   const data = computed(() => current.value?.data ?? null)
   const loading = computed(() => current.value?.loading ?? false)
   const error = computed(() => current.value?.error ?? null)

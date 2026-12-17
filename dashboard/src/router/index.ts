@@ -293,17 +293,20 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   const settings = useSettingsStore(pinia)
-  document.title = to.meta.title ? `${to.meta.title} | ${settings.namaApp}` : settings.namaApp
-
   const auth = useAuthStore(pinia)
 
+  if (!settings.loaded && !settings.loading) {
+    void settings.load()
+  }
+
   if (to.meta.public) {
-    // Sudah login lalu membuka halaman masuk: alihkan ke dashboard.
     if (to.name === 'Signin' && auth.token) {
       await auth.ensureLoaded()
 
       if (auth.isAuthenticated) {
-        return { name: auth.role === 'karyawan' ? 'EmployeeDashboard' : 'Dashboard' }
+        return {
+          name: auth.role === 'karyawan' ? 'EmployeeDashboard' : 'Dashboard',
+        }
       }
     }
 
@@ -311,16 +314,21 @@ router.beforeEach(async (to) => {
   }
 
   if (!auth.token) {
-    return { name: 'Signin', query: { redirect: to.fullPath } }
+    return {
+      name: 'Signin',
+      query: { redirect: to.fullPath },
+    }
   }
 
   await auth.ensureLoaded()
 
   if (!auth.isAuthenticated) {
-    return { name: 'Signin', query: { redirect: to.fullPath } }
+    return {
+      name: 'Signin',
+      query: { redirect: to.fullPath },
+    }
   }
 
-  // Karyawan memakai Employee Dashboard, bukan dashboard operasional lama.
   if (to.path === '/' && auth.role === 'karyawan') {
     return { name: 'EmployeeDashboard' }
   }
@@ -339,4 +347,5 @@ router.beforeEach(async (to) => {
 
   return true
 })
+
 export default router

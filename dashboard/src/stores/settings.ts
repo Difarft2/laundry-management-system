@@ -10,36 +10,88 @@ export const useSettingsStore = defineStore('settings', () => {
   const saving = ref(false)
   const error = ref<string | null>(null)
 
-  const loaded = computed(() => Boolean(current.value.updated_at))
+  const hasLoaded = ref(false)
+  let loadPromise: Promise<void> | null = null
+  let requestVersion = 0
+
+  const loaded = computed(() => hasLoaded.value)
+
   const namaApp = computed(() => current.value.nama_app || DEFAULT_APP_SETTING.nama_app)
+
   const versiApp = computed(() => current.value.versi_app || DEFAULT_APP_SETTING.versi_app)
 
   const apply = (setting: AppSetting) => {
-    current.value = { ...DEFAULT_APP_SETTING, ...setting }
+    current.value = {
+      ...DEFAULT_APP_SETTING,
+      ...setting,
+    }
+
     error.value = null
   }
 
-  const load = async (force = false): Promise<void> => {
-    // Data pengaturan dipakai banyak widget, cukup satu permintaan saat aplikasi dibuka.
-    if (!force && loaded.value) return
-    if (loading.value) return
+  const load = (force = false): Promise<void> => {
+    if (!force && hasLoaded.value) {
+      return Promise.resolve()
+    }
+
+    if (!force && loadPromise) {
+      return loadPromise
+    }
+
+    const requestId = ++requestVersion
 
     loading.value = true
-    try {
-      apply(await settingsApi.get())
-    } catch (requestError) {
-      error.value = normalizeApiError(requestError).message
-      // Biarkan nilai default tetap terpakai bila API tidak tersedia.
-    } finally {
-      loading.value = false
-    }
+    error.value = null
+
+    const request = settingsApi
+      .get()
+      .then((setting) => {
+        if (requestId !== requestVersion) return
+
+        apply(setting)
+        hasLoaded.value = true
+      })
+      .catch((requestError) => {
+        if (requestId !== requestVersion) return
+
+        error.value = normalizeApiError(requestError).message
+      })
+      .finally(() => {
+        if (requestId === requestVersion) {
+          loading.value = false
+        }
+      })
+
+    loadPromise = request
+
+    void request.then(() => {
+      if (loadPromise === request) {
+        loadPromise = null
+      }
+    })
+
+    return request
   }
 
   const update = async (payload: UpdateSettingPayload): Promise<void> => {
+    const requestId = ++requestVersion
+
+    // GET yang masih berjalan tidak boleh menimpa hasil update.
+    loading.value = false
+    loadPromise = null
+
     saving.value = true
+
     try {
-      apply(await settingsApi.update(payload))
+      const setting = await settingsApi.update(payload)
+
+      if (requestId !== requestVersion) return
+
+      apply(setting)
+      hasLoaded.value = true
     } catch (requestError) {
+      if (requestId !== requestVersion) throw requestError
+
       const apiError: ApiError = normalizeApiError(requestError)
       error.value = apiError.message
       throw apiError
@@ -49,10 +101,23 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   const uploadLogo = async (file: File): Promise<void> => {
+    const requestId = ++requestVersion
+
+    loading.value = false
+    loadPromise = null
+
     saving.value = true
+
     try {
-      apply(await settingsApi.uploadLogo(file))
+      const setting = await settingsApi.uploadLogo(file)
+
+      if (requestId !== requestVersion) return
+
+      apply(setting)
+      hasLoaded.value = true
     } catch (requestError) {
+      if (requestId !== requestVersion) throw requestError
+
       const apiError: ApiError = normalizeApiError(requestError)
       error.value = apiError.message
       throw apiError
