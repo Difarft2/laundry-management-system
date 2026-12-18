@@ -13,16 +13,19 @@ export const useAuthStore = defineStore('auth', () => {
   const initialized = ref(false)
   const loggingIn = ref(false)
 
+  // Mencegah beberapa request pemeriksaan sesi berjalan bersamaan.
+  let ensureLoadedPromise: Promise<void> | null = null
+
   const isAuthenticated = computed(() => Boolean(token.value && user.value))
   const permissions = computed(() => user.value?.permissions ?? [])
   const role = computed(() => (user.value ? dashboardRoleFromRoles(user.value.roles) : null))
   const roleName = computed(() => (role.value ? roleLabel(role.value) : 'Pengguna'))
 
   const hasPermission = (permission: string): boolean => {
-    // Handle OR permissions (pipe-separated): "permA|permB" matches if user has ANY
     if (permission.includes('|')) {
       return permission.split('|').some((p) => permissions.value.includes(p.trim()))
     }
+
     return permissions.value.includes(permission)
   }
 
@@ -36,15 +39,18 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * Identitas akun menjadi kunci cache. Memanggil ini dengan akun berbeda
-   * membuang seluruh data dashboard V1 yang relevan.
+   * Mengikat cache dashboard berdasarkan ID akun.
+   * Penggantian akun akan membuang konteks dashboard akun sebelumnya.
    */
   const bindAccountStores = (): void => {
     const key = user.value ? String(user.value.id) : null
     useDashboardStore().beginAccount(key)
   }
 
-  const applySession = (accessToken: string, remember: boolean, nextUser: AuthUser) => {
+  /**
+   * Menerapkan sesi setelah login berhasil.
+   */
+  const applySession = (accessToken: string, remember: boolean, nextUser: AuthUser): void => {
     setToken(accessToken, remember)
     token.value = accessToken
     user.value = nextUser
@@ -52,9 +58,28 @@ export const useAuthStore = defineStore('auth', () => {
     bindAccountStores()
   }
 
-  const clearSession = () => {
+  /**
+   * Menghapus sesi lokal sekaligus token dari penyimpanan.
+   */
+  const clearSession = (): void => {
     clearToken()
     token.value = null
+    user.value = null
+    initialized.value = false
+    bindAccountStores()
+  }
+
+  /**
+   * Mengganti konteks akun berdasarkan token baru dari tab lain.
+   *
+   * PENTING:
+   * Fungsi ini tidak menghapus atau menulis ulang token di storage.
+   * Token baru sudah dikelola oleh tab yang melakukan login.
+   */
+  const switchSessionToken = (nextToken: string): void => {
+    if (!nextToken || token.value === nextToken) return
+
+    token.value = nextToken
     user.value = null
     initialized.value = false
     bindAccountStores()
@@ -66,20 +91,23 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const response = await authApi.login({ email, password })
 
-      // Buang konteks lama sebelum token baru dipasang.
+      // Bersihkan konteks akun sebelumnya.
       clearSession()
+
       setToken(response.data.access_token, remember)
       token.value = response.data.access_token
 
-      // Role dan permission selalu diambil ulang dari backend setelah login.
+      // Ambil role dan permission terbaru dari backend.
       let nextUser = response.data.user
+
       try {
         nextUser = await authApi.me()
       } catch {
-        // Token hasil login tetap valid; profil dari response dipakai sebagai fallback.
+        // Gunakan profil dari response login sebagai fallback.
       }
 
       applySession(response.data.access_token, remember, nextUser)
+
       return response
     } finally {
       loggingIn.value = false
@@ -87,66 +115,118 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * Memuat profil hanya sekali per sesi. Dipanggil oleh router guard.
+   * Memuat profil pengguna satu kali untuk setiap sesi.
+   * Request bersamaan akan menunggu Promise yang sama.
+   *
+   * Jika token berubah ketika request berjalan, pemeriksaan
+   * akan diulang menggunakan token terbaru.
    */
   async function ensureLoaded(): Promise<void> {
     if (initialized.value) return
 
-    initialized.value = true
-
-    if (!token.value) {
-      bindAccountStores()
-      return
+    if (ensureLoadedPromise) {
+      return ensureLoadedPromise
     }
 
-    const tokenAtStart = token.value
+    const pending = (async () => {
+      while (!initialized.value) {
+        const tokenAtStart = token.value
+
+        if (!tokenAtStart) {
+          user.value = null
+          bindAccountStores()
+          initialized.value = true
+          return
+        }
+
+        try {
+          const nextUser = await authApi.me()
+
+          // Sesi berubah selama request berlangsung.
+          // Jangan gunakan response dari sesi sebelumnya.
+          if (token.value !== tokenAtStart) {
+            continue
+          }
+
+          user.value = nextUser
+          bindAccountStores()
+          initialized.value = true
+          return
+        } catch {
+          // Jika token berubah, coba muat sesi yang terbaru.
+          if (token.value !== tokenAtStart) {
+            continue
+          }
+
+          clearSession()
+          initialized.value = true
+          return
+        }
+      }
+    })()
+
+    ensureLoadedPromise = pending
 
     try {
-      const nextUser = await authApi.me()
-      // Jangan terapkan response lama bila sesi sudah berganti selama request.
-      if (token.value !== tokenAtStart) return
-      user.value = nextUser
-      bindAccountStores()
-    } catch {
-      clearSession()
-      initialized.value = true
+      await pending
+    } finally {
+      if (ensureLoadedPromise === pending) {
+        ensureLoadedPromise = null
+      }
     }
   }
 
   async function refreshUser(): Promise<AuthUser | null> {
     if (!token.value) return null
+
     const tokenAtStart = token.value
     const nextUser = await authApi.me()
-    if (token.value !== tokenAtStart) return user.value
+
+    if (token.value !== tokenAtStart) {
+      return user.value
+    }
 
     const previousId = user.value?.id
+
     user.value = nextUser
-    if (previousId !== nextUser.id) bindAccountStores()
+
+    if (previousId !== nextUser.id) {
+      bindAccountStores()
+    }
+
     return user.value
   }
 
   async function logout(): Promise<void> {
-    try {
-      await authApi.logout()
-    } catch {
-      // Token bisa saja sudah tidak valid; sesi lokal tetap dibersihkan.
-    } finally {
-      clearSession()
-      initialized.value = true
+    const currentToken = token.value
+
+    // Bersihkan sesi lokal terlebih dahulu.
+    clearSession()
+    initialized.value = true
+
+    // Pencabutan token di server berjalan tanpa menahan UI.
+    if (currentToken) {
+      void authApi.logout(currentToken).catch((error) => {
+        console.warn('Backend logout request failed:', error)
+      })
     }
   }
 
   async function updateProfile(payload: UpdateProfilePayload) {
     const response = await authApi.updateProfile(payload)
+
     user.value = response.data.user
+
     return response
   }
 
   async function updatePassword(payload: UpdatePasswordPayload) {
     const response = await authApi.updatePassword(payload)
+
     // Backend mencabut seluruh token setelah password berubah.
     clearSession()
     initialized.value = true
+
     return response
   }
 
@@ -169,5 +249,6 @@ export const useAuthStore = defineStore('auth', () => {
     updateProfile,
     updatePassword,
     clearSession,
+    switchSessionToken,
   }
 })
